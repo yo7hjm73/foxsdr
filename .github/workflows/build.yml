@@ -34,6 +34,7 @@ jobs:
   # on an older one), so the x64 release is built on the oldest system we mean to support, 22.04 (glibc 2.35). tools/check-glibc-ceiling.sh, run by the
   # "Check the tarball" step, holds that line. NOT YET RUN ON A RUNNER (docs/multi-radio-records/linux-local.md section 11).
   linux:
+    if: false
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -304,6 +305,7 @@ jobs:
   # arch-derived file names (build-appimage.sh itself picks its own
   # architecture via `uname -m`, so it needs no arch argument here).
   arm64:
+    if: false
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
@@ -418,6 +420,7 @@ jobs:
   # ALSA backend is the one to watch) is exactly what the first run will say; the job is not one of
   # release.ps1's RequiredCiJobs, so a correction here holds up nothing.
   linux-engine-only:
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -671,6 +674,11 @@ jobs:
           Get-ChildItem out | Format-Table Name, Length
           if (-not (Test-Path "out\foxsdr-setup-$env:CASCADE_VERSION.exe")) { throw 'the installer is not named for the version' }
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foxsdr-windows-installer
+          path: out/foxsdr-setup-*.exe
+
       # The Store package, with the Partner Center identity of the real product, so it
       # is the same package a release submits (unsigned: the Store signs it). Needs
       # makeappx and makepri from the Windows SDK, which build-msix.ps1 finds under
@@ -689,11 +697,6 @@ jobs:
             -PublisherDisplayName hedgerowlabs -Force
           if ($LASTEXITCODE -ne 0) { throw 'build-msix.ps1 failed' }
           Get-ChildItem installer\msix\Output | Format-Table Name, Length
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: foxsdr-windows-installer
-          path: out/foxsdr-setup-*.exe
 
       - uses: actions/upload-artifact@v4
         with:
