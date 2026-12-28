@@ -220,6 +220,12 @@ int main() {
         r.facts["fact.wirec.cat.link.mode"] = "omnirig";
         v = r.build();
         CHECK(r.find(v, "b.cat.rig") != nullptr && r.find(v, "b.cat.port") == nullptr);
+        // the drive opt-ins are OmniRig-only, off until switched on, and send only their own setting
+        CHECK(r.find(v, "b.cat.df") != nullptr && !r.find(v, "b.cat.df")->on && r.find(v, "b.cat.dm") != nullptr && !r.find(v, "b.cat.dm")->on);
+        r.rows.act("b.cat.df", "1");
+        CHECK(r.sent.back().text == std::string("cat.link.drive_frequency") + char(0x1F) + "1");
+        r.rows.act("b.cat.dm", "1");
+        CHECK(r.sent.back().text == std::string("cat.link.drive_mode") + char(0x1F) + "1");
         bool needed = false; for (const auto& x : v) { if (x.label.find("does not download or install it") != std::string::npos) { needed = true; } }
         CHECK(needed);
         r.rows.act("b.cat.rig", "1");

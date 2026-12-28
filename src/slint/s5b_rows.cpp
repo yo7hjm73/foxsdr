@@ -110,7 +110,8 @@ void S5Rows::buildSoapy(std::vector<Row>& v) {
 }
 
 // ---------------------------------------------------------------- G1-16 / G3-18a / G3-18b CAT: follow a rig, follow OmniRig, answer a logging program on a virtual COM port
-// RECEIVE SIDE ONLY. The page says so in words, and what it sends is a setting (the engine's own cat.link.* keys); the link in the engine does the rest. The only messages FoxSDR ever sends to a rig are the reads FA; and MD;.
+// The page says in words what may be sent, and what it sends is a setting (the engine's own cat.link.* keys); the link in the engine does the rest. Over a serial port the only messages FoxSDR ever sends to a rig are the reads FA; and MD;;
+// through OmniRig, and only with the two drive ticks below switched on, it also sends its frequency and mode. Nothing ever keys the transmitter.
 void S5Rows::buildCat(std::vector<Row>& v) {
     namespace b = foxsdr::slints5b;
     const auto wc = [this](const std::string& k) { return fact("wirec." + k); };
@@ -119,7 +120,7 @@ void S5Rows::buildCat(std::vector<Row>& v) {
     };
     const std::string mode = wc("cat.link.mode").empty() ? "off" : wc("cat.link.mode");
     v.push_back(rHeading(tr("CAT: follow a rig")));
-    v.push_back(rNote(tr("FoxSDR reads a transceiver's frequency and mode and moves its own centre and mode to match (a panadapter), or answers a logging program on a virtual COM port. It never sends a command that keys the transmitter: the only messages it sends to a rig are the two reads FA; and MD;.")));
+    v.push_back(rNote(tr("FoxSDR reads a transceiver's frequency and mode and moves its own centre and mode to match (a panadapter), or answers a logging program on a virtual COM port. It never sends a command that keys the transmitter. Over a serial port the only messages it sends to a rig are the two reads FA; and MD;. Through OmniRig you can also switch on sending FoxSDR's frequency and mode back to the rig, below; only those two values are ever sent, never transmit.")));
     choice(v, "b.cat.mode", tr("How"), b::catModeWords(), b::catModeIndex(mode), [this, put](int i) {
         put(tr("CAT: follow a rig"), "cat.link.mode", foxsdr::slints5b::catModeKey(i));
     }, tr("Off opens nothing. Nothing is opened until you choose a way and give what it needs."));
@@ -151,6 +152,14 @@ void S5Rows::buildCat(std::vector<Row>& v) {
     if (mode == "follow" || mode == "omnirig") {
         tick(v, "b.cat.ff", tr("Follow the rig's frequency"), wc("cat.link.follow_frequency") != "0", [put](bool on) { put(tr("Follow the rig's frequency"), "cat.link.follow_frequency", on ? "1" : "0"); });
         tick(v, "b.cat.fm", tr("Follow the rig's mode"), wc("cat.link.follow_mode") != "0", [put](bool on) { put(tr("Follow the rig's mode"), "cat.link.follow_mode", on ? "1" : "0"); });
+    }
+    if (mode == "omnirig") {
+        tick(v, "b.cat.df", tr("Send FoxSDR's frequency to the rig"), wc("cat.link.drive_frequency") == "1",
+             [put](bool on) { put(tr("Send FoxSDR's frequency to the rig"), "cat.link.drive_frequency", on ? "1" : "0"); },
+             tr("Off unless you switch it on. Tuning FoxSDR then also tunes the transceiver, through OmniRig. Only the frequency is sent, never transmit, and nothing is sent while the rig transmits."));
+        tick(v, "b.cat.dm", tr("Send FoxSDR's mode to the rig"), wc("cat.link.drive_mode") == "1",
+             [put](bool on) { put(tr("Send FoxSDR's mode to the rig"), "cat.link.drive_mode", on ? "1" : "0"); },
+             tr("Off unless you switch it on. Changing FoxSDR's mode then also sets the transceiver's mode. Modes the rig has not got (WFM, DSB, RAW) are not sent and stay active in FoxSDR."));
     }
     if (mode != "off") {
         const std::string st = fact("cat.link.state");

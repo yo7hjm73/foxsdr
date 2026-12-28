@@ -9114,6 +9114,18 @@ const AppWindow::SourceListCache& AppWindow::sourceLists() {
     return c;
 }
 
+// Which side of the carrier the drawn VFO band occupies, from the
+// published mode number (FOXAPI_DEMOD_*: NFM=1, WFM=2, AM=3, DSB=4,
+// USB=5, CW=6, LSB=7, RAW=8). USB hears only the upper sideband and
+// LSB only the lower, so their band is drawn one-sided from the
+// carrier; CW and the rest stay symmetric about it. Display geometry
+// only - nothing here touches the DSP.
+static SpectrumView::VfoBandSide vfoBandSideForMode(std::uint32_t demodMode) {
+    if (demodMode == 5u) { return SpectrumView::VfoBandSide::Upper; }  // USB
+    if (demodMode == 7u) { return SpectrumView::VfoBandSide::Lower; }  // LSB
+    return SpectrumView::VfoBandSide::Symmetric;
+}
+
 void AppWindow::drawCenterPanels() {
     // THE SPECTRUM FRAME IS THE WINDOW'S COPY, taken once a frame by
     // refreshUiState (readSpectrum, window port group 6): ONE read_spectrum for all
@@ -9193,7 +9205,12 @@ void AppWindow::drawCenterPanels() {
     // standing rule: a view left alone is left alone (stub campaign B11, 0.99.82).
     if (ImGui::GetTime() < passbandFollowUntilS_ && !airbandFacts().listening && vfoDrag_ == VfoDrag::None && !wfPanning_) {
         const double tunedNow = centreHz + tunedVfoOffsetHz();
-        scale_.keepInView(tunedNow - 0.5 * tunedBandwidthHz(), tunedNow + 0.5 * tunedBandwidthHz(), kPassbandFollowMargin);
+        // The band as drawn (one-sided in USB/LSB), so the follow keeps
+        // the sideband that is heard in the picture, not a symmetric
+        // guess around the carrier.
+        const SpectrumView::VfoBandEdgesHz edges = SpectrumView::vfoBandEdgesHz(
+            tunedNow, tunedBandwidthHz(), vfoBandSideForMode(uiState_.demodMode));
+        scale_.keepInView(edges.lowHz, edges.highHz, kPassbandFollowMargin);
     }
 
     const ImVec2 avail = ImGui::GetContentRegionAvail();
@@ -9279,8 +9296,19 @@ void AppWindow::drawCenterPanels() {
     const bool vfoHidden = airbandFacts().listening;
     double bandCenterAbs = centreHz + tunedVfoOffsetHz();
     SpectrumView::VfoBand band;
-    band.x0Frac = scale_.hzToX(bandCenterAbs - 0.5 * tunedBandwidthHz());
-    band.x1Frac = scale_.hzToX(bandCenterAbs + 0.5 * tunedBandwidthHz());
+    // The band as drawn, from the one rule (SpectrumView::vfoBandEdgesHz):
+    // one-sided from the carrier in USB/LSB, symmetric otherwise, with
+    // the carrier line on the tuned frequency. Settled here and again
+    // after a drag step below through this same lambda, so the two
+    // computations cannot drift apart.
+    const auto settleBand = [&]() {
+        const SpectrumView::VfoBandEdgesHz edges = SpectrumView::vfoBandEdgesHz(
+            bandCenterAbs, tunedBandwidthHz(), vfoBandSideForMode(uiState_.demodMode));
+        band.x0Frac = scale_.hzToX(edges.lowHz);
+        band.x1Frac = scale_.hzToX(edges.highHz);
+        band.carrierFrac = scale_.hzToX(bandCenterAbs);
+    };
+    settleBand();
     band.dragging = (vfoDrag_ != VfoDrag::None);
 
     const double mouseFrac =
@@ -9320,17 +9348,20 @@ void AppWindow::drawCenterPanels() {
                 dragVfoCentre(wantAbs);
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
             } else {
-                // Either edge adjusts the bandwidth SYMMETRICALLY about the
-                // band center (the VFO filter is symmetric by construction);
-                // clamped to [3 kHz, 90% of the channel rate] when applied.
+                // The outer edge adjusts the bandwidth: in USB/LSB the
+                // band is one-sided from the carrier, so the width is
+                // the pointer's distance from the carrier; in the
+                // symmetric modes either edge is half the width from
+                // the centre. The carrier edge itself is a move handle
+                // (SpectrumView::hitTest), never a resize. Clamped to
+                // [kVfoBwMinHz, 90% of the channel rate] when applied.
                 dragVfoEdge(mouseHz, bandCenterAbs);
                 ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
             }
             // Recompute the band from post-drag state so the overlay tracks
             // the cursor within the same frame instead of lagging one behind.
             bandCenterAbs = centreHz + tunedVfoOffsetHz();
-            band.x0Frac = scale_.hzToX(bandCenterAbs - 0.5 * tunedBandwidthHz());
-            band.x1Frac = scale_.hzToX(bandCenterAbs + 0.5 * tunedBandwidthHz());
+            settleBand();
             band.dragging = true;
         }
     }
@@ -17961,10 +17992,16 @@ void AppWindow::dragVfoCentre(double wantAbsHz) {
 }
 
 void AppWindow::dragVfoEdge(double mouseHz, double bandCentreAbsHz) {
-    // Either edge: twice the distance from the band's centre, as the pointer asks - and, for
-    // the frame, as the engine will leave it: [kVfoBwMinHz, kVfoBwMaxChanFrac x the channel rate]
-    // (FOXAPP_OP_SET_BANDWIDTH_DRAG). The request is sent as asked.
-    const double asked = 2.0 * std::fabs(mouseHz - bandCentreAbsHz);
+    // The width the pointer asks for - and, for the frame, as the engine will leave it:
+    // [kVfoBwMinHz, kVfoBwMaxChanFrac x the channel rate] (FOXAPP_OP_SET_BANDWIDTH_DRAG).
+    // The request is sent as asked. In USB/LSB the drawn band is one-sided from the
+    // carrier (vfoBandSideForMode), so its outer edge sits a whole bandwidth from the
+    // carrier and the width is the pointer's distance from it; in the symmetric modes
+    // either edge sits half a bandwidth from the centre, hence twice the distance.
+    // Without the branch an SSB edge drag would jump to double (or, read the other
+    // way, half) the width under the pointer.
+    const bool oneSided = vfoBandSideForMode(uiState_.demodMode) != SpectrumView::VfoBandSide::Symmetric;
+    const double asked = (oneSided ? 1.0 : 2.0) * std::fabs(mouseHz - bandCentreAbsHz);
     const double hi = kVfoBwMaxChanFrac * uiState_.channelRateHz;
     cascade::gui::tuneLocalSent(tuneLocal_.bandwidth, std::max(kVfoBwMinHz, std::min(asked, hi)), uiClockS_());
     uiSubmit(cascade::core::cmd::makeNum(FOXAPP_OP_SET_BANDWIDTH_DRAG, asked));

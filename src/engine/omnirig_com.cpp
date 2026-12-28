@@ -1,7 +1,7 @@
 // omnirig_com.cpp - the Windows COM bridge to OmniRig (screen lane S5b, row G3-18a). See cat_link.hpp.
 //
-// READ-ONLY BY CONSTRUCTION: this class implements only property GETs on OmniRig's IRigX (Status, Freq, FreqA, FreqB, Mode, Vfo, Split, Tx); putFreq and putMode return false without a COM call, and no
-// SendCustomCommand, PortBits or Tx writer exists here. OmniRig is other people's software the person installs; nothing is downloaded. The program is started by CoCreateInstance only when the person chose OmniRig and
+// BY CONSTRUCTION: this class implements property GETs on OmniRig's IRigX (Status, Freq, FreqA, FreqB, Mode, Vfo, Split, Tx) and exactly two property PUTs, Freq and Mode, which the link gates
+// behind the person's opt-in (driveFrequency/driveMode, off by default). No SendCustomCommand, PortBits or Tx writer exists here, so nothing here can key the transmitter. OmniRig is other people's software the person installs; nothing is downloaded. The program is started by CoCreateInstance only when the person chose OmniRig and
 // the link's own thread connects; NO TEST calls this function (tests hand the link a stand-in port). UNVERIFIED against a real OmniRig: the property names are those of its type library (OmniRig.ridl, MIT, opened
 // 2026-11-11 by the lane that wrote core/omnirig_client.hpp).
 //
@@ -49,6 +49,25 @@ bool getProperty(IDispatch* d, const wchar_t* name, VARIANT& out) {
     return SUCCEEDED(d->Invoke(id, IID_NULL, LOCALE_USER_DEFAULT, DISPATCH_PROPERTYGET, &none, &out, nullptr, nullptr));
 }
 
+// One IDispatch property write by name (a long value); false when anything about it fails. Only ever called with L"Freq" and L"Mode" below.
+bool putProperty(IDispatch* d, const wchar_t* name, long value) {
+    if (d == nullptr) { return false; }
+    DISPID id = 0;
+    LPOLESTR n = const_cast<LPOLESTR>(name);
+    if (FAILED(d->GetIDsOfNames(IID_NULL, &n, 1, LOCALE_USER_DEFAULT, &id))) { return false; }
+    VARIANT arg;
+    VariantInit(&arg);
+    arg.vt = VT_I4;
+    arg.lVal = value;
+    DISPID named = DISPID_PROPERTYPUT;
+    DISPPARAMS params{};
+    params.rgvarg = &arg;
+    params.rgdispidNamedArgs = &named;
+    params.cArgs = 1;
+    params.cNamedArgs = 1;
+    return SUCCEEDED(d->Invoke(id, IID_NULL, LOCALE_USER_DEFAULT, DISPATCH_PROPERTYPUT, &params, nullptr, nullptr, nullptr));
+}
+
 class OmniRigCom final : public rig::OmniRigRigPort {
 public:
     OmniRigCom(IDispatch* app, IDispatch* rigX) : app_(app), rig_(rigX) {}
@@ -64,9 +83,9 @@ public:
     std::uint32_t vfo() override { return static_cast<std::uint32_t>(getLong(L"Vfo", 0)); }
     std::uint32_t split() override { return static_cast<std::uint32_t>(getLong(L"Split", 0)); }
     std::uint32_t txState() override { return static_cast<std::uint32_t>(getLong(L"Tx", static_cast<long>(rig::PM_RX))); }
-    // The only two writes of the port: never made from here.
-    bool putFreq(std::int32_t) override { return false; }
-    bool putMode(std::uint32_t) override { return false; }
+    // The only two writes of the port: the Freq and Mode properties, nothing else. The link calls them only with the person's opt-in on.
+    bool putFreq(std::int32_t hz) override { return putProperty(rig_, L"Freq", static_cast<long>(hz)); }
+    bool putMode(std::uint32_t param) override { return putProperty(rig_, L"Mode", static_cast<long>(param)); }
 
 private:
     long getLong(const wchar_t* name, long fallback) {

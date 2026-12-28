@@ -11,6 +11,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #pragma once
 
+#include <limits>
+
 namespace cascade::gui {
 
 // Maps a dB value onto a vertical pixel coordinate: dbMax lands on yTop,
@@ -37,7 +39,40 @@ public:
     struct VfoBand {
         double x0Frac, x1Frac;  // band edges; order does not matter
         bool dragging;          // caller's drag state; brightens the fill
+        // Where the carrier (the tuned frequency) sits, same fraction
+        // space. In USB/LSB the band is one-sided and the carrier is one
+        // of its edges, so the centre line must be drawn HERE, not at the
+        // band's midpoint; hitTest likewise treats an edge that coincides
+        // with the carrier as a move handle, never a resize handle.
+        // NaN (the default) = caller did not say: the line falls back to
+        // the midpoint and both edges resize, as before this field.
+        double carrierFrac = std::numeric_limits<double>::quiet_NaN();
     };
+
+    // Which side of the carrier the drawn band occupies. USB hears the
+    // upper sideband only, LSB the lower; every other mode's band is
+    // symmetric about the carrier. Display geometry only - the caller
+    // maps its mode onto this, the widget never learns mode numbers.
+    enum class VfoBandSide { Symmetric, Upper, Lower };
+
+    struct VfoBandEdgesHz {
+        double lowHz, highHz;
+    };
+
+    // The drawn band's edges for a carrier and a bandwidth: Upper is
+    // [carrier, carrier + bw], Lower is [carrier - bw, carrier],
+    // Symmetric is carrier +/- bw/2. One rule for the overlay, the
+    // keep-in-view follow and any other consumer, so they cannot
+    // disagree about where the band is.
+    static VfoBandEdgesHz vfoBandEdgesHz(double carrierHz, double bandwidthHz,
+                                         VfoBandSide side) {
+        switch (side) {
+            case VfoBandSide::Upper: return {carrierHz, carrierHz + bandwidthHz};
+            case VfoBandSide::Lower: return {carrierHz - bandwidthHz, carrierHz};
+            case VfoBandSide::Symmetric: break;
+        }
+        return {carrierHz - 0.5 * bandwidthHz, carrierHz + 0.5 * bandwidthHz};
+    }
 
     // One mark on the frequency axis along the bottom of the well. Position
     // is a panel-width fraction for the same reason VfoBand's is: the widget

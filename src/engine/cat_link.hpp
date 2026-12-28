@@ -4,10 +4,12 @@
 // reads and sets FoxSDR's frequency and mode.
 //   follow    a serial port to a rig (Kenwood text commands or Yaesu newcat, source/rig_cat.hpp): FoxSDR asks the rig for its frequency and mode and follows them
 //   emulate   a serial port that is one end of a virtual COM pair: FoxSDR answers like a rig to the logging program on the other end (frequency and mode only)
-//   omnirig   OmniRig (a free program the person installs): FoxSDR reads the rig OmniRig shows and follows it
+//   omnirig   OmniRig (a free program the person installs): FoxSDR reads the rig OmniRig shows and follows it; with the person's explicit opt-in (driveFrequency/driveMode, both OFF by default) it also
+//             sends its own frequency and mode back through OmniRig, so tuning FoxSDR tunes the rig. Only those two values are ever sent, never anything that keys the transmitter.
 //
-// WHAT FOXSDR CAN SEND TO A RIG, the whole list: "FA;" (read the frequency), "MD;" (Kenwood: read the mode) and "MD0;" (Yaesu: read the mode). Nothing else leaves: every write to a rig goes through GatedStream, which
-// refuses any message not on that list (so a future bug cannot key a transmitter); to OmniRig nothing at all is written (the port handed to the client refuses both of its writes). The emulator's answers are not commands
+// WHAT FOXSDR CAN SEND TO A RIG, the whole list: "FA;" (read the frequency), "MD;" (Kenwood: read the mode) and "MD0;" (Yaesu: read the mode). Nothing else leaves over a serial port: every write to a rig goes through GatedStream, which
+// refuses any message not on that list (so a future bug cannot key a transmitter). To OmniRig, nothing is written unless the person switched driveFrequency/driveMode on; then the only writes are the client's
+// setFrequency/setMode (the Freq and Mode properties), which refuse while the rig transmits and cannot key it (no Tx setter exists). The emulator's answers are not commands
 // to a rig: they are replies to the logging program, built by rig_cat.hpp from FoxSDR's own frequency and mode, and every transmit command a logging program sends is answered "?;".
 //
 // The serial port and OmniRig are opened by the link's own thread, never by a test: tests hand in stand-ins through CatLinkSeams. Nothing here is downloaded; when OmniRig is absent the sentence says what is needed.
@@ -68,8 +70,11 @@ struct CatLinkConfig {
     int rig = 1;                       // OmniRig's Rig1 or Rig2
     bool followFrequency = true;
     bool followMode = true;
+    bool driveFrequency = false;   // OmniRig only, opt-in: tuning FoxSDR also tunes the rig (frequency only, never transmit)
+    bool driveMode = false;        // OmniRig only, opt-in: changing FoxSDR's mode also sets the rig's mode (modes the rig has not got are not sent)
     bool operator==(const CatLinkConfig& o) const {
-        return mode == o.mode && port == o.port && dialect == o.dialect && baud == o.baud && stopBits == o.stopBits && rig == o.rig && followFrequency == o.followFrequency && followMode == o.followMode;
+        return mode == o.mode && port == o.port && dialect == o.dialect && baud == o.baud && stopBits == o.stopBits && rig == o.rig && followFrequency == o.followFrequency && followMode == o.followMode &&
+               driveFrequency == o.driveFrequency && driveMode == o.driveMode;
     }
 };
 
@@ -92,7 +97,7 @@ struct CatLinkStatus {
     bool rigKnown = false;       // a frequency was read from the rig
     double rigHz = 0.0;
     std::string rigMode;         // the rig's own mode name, "" when unknown
-    std::uint64_t polls = 0, answers = 0, rigErrors = 0, applied = 0, refused = 0, blocked = 0, served = 0;
+    std::uint64_t polls = 0, answers = 0, rigErrors = 0, applied = 0, refused = 0, blocked = 0, served = 0, sent = 0;   // sent: frequency/mode values sent to the rig through OmniRig (opt-in)
 };
 
 class CatLink {
@@ -118,7 +123,39 @@ private:
     std::thread thread_;
 };
 
-// The Windows COM bridge to OmniRig (omnirig_com.cpp): READ-ONLY by construction (the two writes of the port return false without touching COM). Null with the "needed" sentence when OmniRig is not registered on
+// The FoxSDR mode as the OmniRig mode name to send for it, "" when the rig has no such mode (WFM/DSB/RAW: the mode is not sent, the frequency still is).
+inline const char* omniModeNameForFoxMode(const std::string& foxMode) {
+    if (foxMode == "USB") { return "USB"; }   // PM_SSB_U
+    if (foxMode == "LSB") { return "LSB"; }   // PM_SSB_L
+    if (foxMode == "CW") { return "CW"; }     // PM_CW_U
+    if (foxMode == "AM") { return "AM"; }     // PM_AM
+    if (foxMode == "NFM") { return "FM"; }    // PM_FM
+    return "";
+}
+
+// FoxSDR -> rig through OmniRig, one poll at a time. Sends only on a change made in FoxSDR since the previous poll, only when the rig differs, and only after the new value has stood for one poll
+// (a tuning burst sends its final value once). The first online poll is a baseline and pushes nothing. A value the rig rounds or refuses is not retried until FoxSDR changes again; while the rig
+// transmits nothing is attempted (the change is kept and sent when it stops). Frequencies outside 30 kHz..60 MHz are never sent (an HF/VHF transceiver's world; FoxSDR may be listening far outside it).
+struct OmniDrive {
+    bool driveFrequency = false;
+    bool driveMode = false;
+    struct Result { bool sentFrequency = false, sentMode = false; };
+    Result step(const cascade::core::rig::RigSnapshot& rig, double foxHz, const std::string& foxMode, cascade::core::rig::OmniRigClient& client);
+
+private:
+    bool haveBaseline_ = false;
+    double lastFoxHz_ = 0.0;          // FoxSDR's frequency at the previous poll
+    std::string lastFoxMode_;         // FoxSDR's mode at the previous poll
+    std::uint64_t poll_ = 0;
+    bool pendingHz_ = false;          // a FoxSDR frequency change standing for one poll before it is sent
+    double pendingHzValue_ = 0.0;
+    std::uint64_t pendingHzPoll_ = 0;
+    bool pendingMode_ = false;
+    std::string pendingModeValue_;    // the OmniRig mode name to send
+    std::uint64_t pendingModePoll_ = 0;
+};
+
+// The Windows COM bridge to OmniRig (omnirig_com.cpp): property GETs, plus PUTs of Freq and Mode only (the link gates those behind the opt-in). Null with the "needed" sentence when OmniRig is not registered on
 // this computer; opening it starts the OmniRig program, so it is called only by the link's thread after the person chose OmniRig. Off Windows: null with a sentence.
 std::unique_ptr<cascade::core::rig::OmniRigRigPort> openOmniRigCom(int rig, std::string& error);
 

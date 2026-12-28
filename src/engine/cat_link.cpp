@@ -171,12 +171,53 @@ void Follower::apply(bool freqKnown, double hz, const std::string& foxMode) {
     }
 }
 
+OmniDrive::Result OmniDrive::step(const rig::RigSnapshot& s, double foxHz, const std::string& foxMode, rig::OmniRigClient& client) {
+    Result r;
+    if (foxHz <= 0.0) { return r; }   // FoxSDR's own state could not be read this poll: decide nothing
+    if (!s.online) {   // the rig went away: the next online poll is a fresh baseline, nothing is pushed at it
+        haveBaseline_ = false;
+        pendingHz_ = pendingMode_ = false;
+        return r;
+    }
+    ++poll_;
+    if (!haveBaseline_) {   // activation: remember both sides, push nothing until the person changes something in FoxSDR
+        haveBaseline_ = true;
+        lastFoxHz_ = foxHz;
+        lastFoxMode_ = foxMode;
+        return r;
+    }
+    // A change in FoxSDR since the previous poll becomes pending (the debounce: it is sent when it has stood for one poll, so a tuning burst sends its final value once).
+    // A change that merely matches the rig (the follower just applied the rig's own move) is not pending: that is the anti-echo rule.
+    if (driveFrequency && std::fabs(foxHz - lastFoxHz_) >= 1.0) {
+        if (std::fabs(foxHz - s.freqHz) >= 1.0) { pendingHz_ = true; pendingHzValue_ = foxHz; pendingHzPoll_ = poll_; } else { pendingHz_ = false; }
+    }
+    if (driveMode && foxMode != lastFoxMode_) {
+        const std::string want = omniModeNameForFoxMode(foxMode);
+        if (!want.empty() && want != s.modeText) { pendingMode_ = true; pendingModeValue_ = want; pendingModePoll_ = poll_; } else { pendingMode_ = false; }
+    }
+    lastFoxHz_ = foxHz;
+    lastFoxMode_ = foxMode;
+    if (s.transmitting) { return r; }   // never a change under power; the pending change is kept and sent when the rig stops
+    std::string error;
+    if (pendingHz_ && poll_ > pendingHzPoll_ && std::fabs(foxHz - pendingHzValue_) < 1.0) {   // stood for one poll
+        pendingHz_ = false;   // attempted once: if the rig rounds or refuses it, no retry until FoxSDR changes again
+        if (pendingHzValue_ >= 30000.0 && pendingHzValue_ <= 60000000.0 && std::fabs(pendingHzValue_ - s.freqHz) >= 1.0) {
+            r.sentFrequency = client.setFrequency(pendingHzValue_, error);
+        }
+    }
+    if (pendingMode_ && poll_ > pendingModePoll_ && omniModeNameForFoxMode(foxMode) == pendingModeValue_) {
+        pendingMode_ = false;
+        if (pendingModeValue_ != s.modeText) { r.sentMode = client.setMode(pendingModeValue_, error); }
+    }
+    return r;
+}
+
 namespace {
 
-// OmniRig's port as the link hands it to the client: reads pass through, BOTH writes are refused here and counted (the link never asks for one; this is the second lock on the door).
-class ReadOnlyOmniPort final : public rig::OmniRigRigPort {
+// OmniRig's port as the link hands it to the client: reads pass through; each write passes only when the person switched that opt-in on, and is otherwise refused here and counted (the second lock on the door).
+class GatedOmniPort final : public rig::OmniRigRigPort {
 public:
-    explicit ReadOnlyOmniPort(rig::OmniRigRigPort& inner) : inner_(inner) {}
+    GatedOmniPort(rig::OmniRigRigPort& inner, bool allowFreq, bool allowMode) : inner_(inner), allowFreq_(allowFreq), allowMode_(allowMode) {}
     std::int32_t status() override { return inner_.status(); }
     std::int32_t freq() override { return inner_.freq(); }
     std::int32_t freqA() override { return inner_.freqA(); }
@@ -185,12 +226,13 @@ public:
     std::uint32_t vfo() override { return inner_.vfo(); }
     std::uint32_t split() override { return inner_.split(); }
     std::uint32_t txState() override { return inner_.txState(); }
-    bool putFreq(std::int32_t) override { ++refusedWrites; return false; }
-    bool putMode(std::uint32_t) override { ++refusedWrites; return false; }
+    bool putFreq(std::int32_t hz) override { if (!allowFreq_) { ++refusedWrites; return false; } return inner_.putFreq(hz); }
+    bool putMode(std::uint32_t p) override { if (!allowMode_) { ++refusedWrites; return false; } return inner_.putMode(p); }
     std::uint64_t refusedWrites = 0;
 
 private:
     rig::OmniRigRigPort& inner_;
+    bool allowFreq_, allowMode_;
 };
 
 const char* omniStatusWords(std::int32_t s) {
@@ -260,9 +302,12 @@ void runEmulate(CatLink::Run& run, Bridge& bridge, rc::ByteStream& stream) {
 }
 
 void runOmniRig(CatLink::Run& run, Bridge& bridge, rig::OmniRigRigPort& rawPort) {
-    ReadOnlyOmniPort port(rawPort);
+    GatedOmniPort port(rawPort, run.cfg.driveFrequency, run.cfg.driveMode);
     rig::OmniRigClient client(&port);
     Follower fol{bridge, &run};
+    OmniDrive drive;
+    drive.driveFrequency = run.cfg.driveFrequency;
+    drive.driveMode = run.cfg.driveMode;
     run.setState("following");
     while (!run.stopFlag.load()) {
         const rig::RigSnapshot s = client.snapshot();
@@ -283,6 +328,13 @@ void runOmniRig(CatLink::Run& run, Bridge& bridge, rig::OmniRigRigPort& rawPort)
             }
         }
         if (s.online && !s.transmitting) { fol.apply(true, s.freqHz, foxModeForOmniRigName(s.modeText)); }
+        if (run.cfg.driveFrequency || run.cfg.driveMode) {
+            const OmniDrive::Result sent = drive.step(s, bridge.heardHz(), bridge.foxMode(), client);
+            if (sent.sentFrequency || sent.sentMode) {
+                std::lock_guard<std::mutex> lk(run.m);
+                run.st.sent += (sent.sentFrequency ? 1u : 0u) + (sent.sentMode ? 1u : 0u);
+            }
+        }
         const auto until = std::chrono::steady_clock::now() + run.seams.pollEvery;
         while (!run.stopFlag.load() && std::chrono::steady_clock::now() < until) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
     }

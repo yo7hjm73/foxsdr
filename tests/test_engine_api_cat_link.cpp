@@ -7,8 +7,10 @@
 //   C  THE LIST AND THE GATE: every message FoxSDR can send to a rig, proved by a test over the list - none is a transmit command; the gate refuses transmit commands, a frequency set, a mode set and a compound
 //      message with one of them in it, whole; a randomised run of 50000 messages lets through only the three; the link's sources contain no CAT message but those three and no set-builder call
 //   D  emulate (a virtual COM pair's other end): the logging program reads FoxSDR's frequency and mode, sets them, and every transmit command is answered "?;" and moves nothing
-//   E  OmniRig: absent, the sentence says what it is, where it comes from and that FoxSDR downloads nothing; present (a stand-in port), FoxSDR follows its frequency and mode; the link makes NO write to it (the stand-in
-//      records every call); a rig that is not online is described; a rig that transmits is not followed
+//   E  OmniRig: absent, the sentence says what it is, where it comes from and that FoxSDR downloads nothing; present (a stand-in port), FoxSDR follows its frequency and mode; with the drive opt-ins off the link makes NO write
+//      to it (the stand-in records every call); a rig that is not online is described; a rig that transmits is not followed
+//   G  OmniRig drive (opt-in): baseline pushes nothing; a FoxSDR frequency/mode change is sent once (debounced, no feedback loop); WFM/DSB/RAW send no mode but still send frequency; outside 30 kHz..60 MHz nothing is sent;
+//      while the rig transmits nothing is attempted; a refused/rounded value is not retried; end to end, the mode opt-in sends through the real engine and the frequency domain guard holds
 //   F  a port that dies is reported with a sentence; a hostile rig (garbage, a 10 kB message with no terminator, error messages) is survived and counted; switching off stops the thread
 //
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
@@ -119,7 +121,15 @@ struct FakeOmni final : rig::OmniRigRigPort {
     std::int32_t f = 7100000;
     std::uint32_t md = rig::PM_SSB_L;
     std::uint32_t tx = rig::PM_RX;
+    bool failPuts = false;
+    std::vector<std::int32_t> putFreqs;
+    std::vector<std::uint32_t> putModes;
     void rec(const char* c) { std::lock_guard<std::mutex> lk(m); calls.push_back(c); }
+    void reset() {
+        std::lock_guard<std::mutex> lk(m);
+        calls.clear(); putFreqs.clear(); putModes.clear();
+        st = rig::ST_ONLINE; f = 7100000; md = rig::PM_SSB_L; tx = rig::PM_RX; failPuts = false;
+    }
     std::int32_t status() override { rec("status"); return st; }
     std::int32_t freq() override { rec("freq"); return f; }
     std::int32_t freqA() override { rec("freqA"); return f; }
@@ -128,8 +138,8 @@ struct FakeOmni final : rig::OmniRigRigPort {
     std::uint32_t vfo() override { rec("vfo"); return rig::PM_VFOA; }
     std::uint32_t split() override { rec("split"); return rig::PM_SPLITOFF; }
     std::uint32_t txState() override { rec("txState"); return tx; }
-    bool putFreq(std::int32_t) override { rec("putFreq"); return true; }
-    bool putMode(std::uint32_t) override { rec("putMode"); return true; }
+    bool putFreq(std::int32_t v) override { rec("putFreq"); std::lock_guard<std::mutex> lk(m); putFreqs.push_back(v); if (failPuts) { return false; } f = v; return true; }
+    bool putMode(std::uint32_t v) override { rec("putMode"); std::lock_guard<std::mutex> lk(m); putModes.push_back(v); if (failPuts) { return false; } md = v; return true; }
     std::size_t count(const char* c) { std::lock_guard<std::mutex> lk(m); std::size_t n = 0; for (const auto& x : calls) { if (x == c) { ++n; } } return n; }
 };
 FakeOmni g_omni;
@@ -375,7 +385,8 @@ void testC() {
         CHECK(!text.empty());
         CHECK(text.find("buildSetFrequency") == std::string::npos || std::string(f) == "cat_link.hpp");   // the header names it only in prose
         CHECK(text.find("buildSetMode") == std::string::npos || std::string(f) == "cat_link.hpp");
-        CHECK(text.find("putFreq(") == std::string::npos || text.find("return false") != std::string::npos);
+        CHECK(text.find("SendCustomCommand") == std::string::npos || std::string(f) == "cat_link.hpp");   // named only in prose: no raw CAT bytes can be sent
+        CHECK(text.find("PM_TX") == std::string::npos || std::string(f) == "cat_link.hpp");
         // every quoted string that looks like a CAT message (two capitals, optional digits, ';' closing)
         std::size_t pos = 0;
         while ((pos = text.find('"', pos)) != std::string::npos) {
@@ -388,7 +399,7 @@ void testC() {
             }
         }
     }
-    // the omnirig com bridge writes nothing: its two puts return false, and it holds no setter
+    // the omnirig com bridge writes only the Freq and Mode properties: exactly those two PUTs, no method call, no Tx/custom-command writer
     std::string com;
     {
         std::istringstream in(readFile(root + "omnirig_com.cpp"));
@@ -399,9 +410,18 @@ void testC() {
         }
     }
     CHECK(!com.empty());
-    CHECK(com.find("bool putFreq(std::int32_t) override { return false; }") != std::string::npos);
-    CHECK(com.find("bool putMode(std::uint32_t) override { return false; }") != std::string::npos);
-    CHECK(com.find("DISPATCH_PROPERTYPUT") == std::string::npos && com.find("DISPATCH_METHOD") == std::string::npos && com.find("SendCustomCommand") == std::string::npos);
+    CHECK(com.find("putProperty(rig_, L\"Freq\"") != std::string::npos);
+    CHECK(com.find("putProperty(rig_, L\"Mode\"") != std::string::npos);
+    CHECK(com.find("putProperty(rig_, L\"Tx\"") == std::string::npos && com.find("DISPATCH_METHOD") == std::string::npos && com.find("SendCustomCommand") == std::string::npos);
+    {   // every putProperty call site names Freq or Mode (the definition itself takes a name parameter)
+        std::size_t pos = 0, sites = 0;
+        while ((pos = com.find("putProperty(rig_, L\"", pos)) != std::string::npos) {
+            ++sites;
+            CHECK(com.compare(pos, 25, "putProperty(rig_, L\"Freq\"") == 0 || com.compare(pos, 25, "putProperty(rig_, L\"Mode\"") == 0);
+            pos += 10;
+        }
+        CHECK_EQ(sites, std::size_t(2));
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------ D
@@ -491,7 +511,7 @@ void testE(const fs::path& dir) {
         CHECK(until(r, [&] { return r.fact("cat.link.error").find("does not answer") != std::string::npos; }));
         g_omni.st = rig::ST_NOTCONFIGURED;
         CHECK(until(r, [&] { return r.fact("cat.link.error").find("no rig is set up") != std::string::npos; }));
-        // THE LINK NEVER WRITES TO OMNIRIG: the stand-in recorded every call and no put was among them
+        // WITH THE DRIVE OPT-INS OFF (the default) THE LINK NEVER WRITES TO OMNIRIG: the stand-in recorded every call and no put was among them
         CHECK_EQ(g_omni.count("putFreq"), std::size_t(0));
         CHECK_EQ(g_omni.count("putMode"), std::size_t(0));
         CHECK(g_omni.count("status") > 5 && g_omni.count("freq") > 3 && g_omni.count("txState") > 3);
@@ -539,6 +559,135 @@ void testF(const fs::path& dir) {
     }
 }
 
+// ------------------------------------------------------------------------------------------------------------------------------------ G
+void testG(const fs::path& dir) {
+    std::printf("G: OmniRig drive (opt-in): FoxSDR tunes the rig\n");
+    // The decision logic on its own, against the stand-in port: one step is one poll.
+    {
+        g_omni.reset();
+        g_omni.f = 7100000; g_omni.md = rig::PM_SSB_L;
+        rig::OmniRigClient client(&g_omni);
+        wc::OmniDrive drive;
+        drive.driveFrequency = drive.driveMode = true;
+        auto step = [&](double foxHz, const char* foxMode) { return drive.step(client.snapshot(), foxHz, foxMode, client); };
+        // baseline: FoxSDR elsewhere, nothing is pushed at activation
+        step(14200000.0, "USB");
+        step(14200000.0, "USB");
+        CHECK_EQ(g_omni.count("putFreq"), std::size_t(0));
+        CHECK_EQ(g_omni.count("putMode"), std::size_t(0));
+        // the person tunes FoxSDR: debounced one poll, then sent once, with the final value of a burst
+        step(14250000.0, "USB");
+        step(14260000.0, "USB");   // still moving: the earlier value is not sent
+        CHECK_EQ(g_omni.count("putFreq"), std::size_t(0));
+        const wc::OmniDrive::Result r1 = step(14260000.0, "USB");
+        CHECK(r1.sentFrequency);
+        CHECK_EQ(g_omni.putFreqs.size(), std::size_t(1));
+        CHECK_EQ(g_omni.putFreqs[0], 14260000);
+        // no feedback loop: the rig now agrees, further polls send nothing
+        step(14260000.0, "USB");
+        step(14260000.0, "USB");
+        CHECK_EQ(g_omni.count("putFreq"), std::size_t(1));
+        // mode: the baseline took FoxSDR's USB as seen (the rig stayed LSB), so the first mode change after it is the one sent
+        step(14260000.0, "CW");
+        const wc::OmniDrive::Result r2 = step(14260000.0, "CW");
+        CHECK(r2.sentMode);
+        CHECK_EQ(g_omni.putModes.size(), std::size_t(1));
+        CHECK_EQ(g_omni.putModes[0], rig::PM_CW_U);
+        // modes the rig has not got: no mode is sent, the frequency still is
+        for (const char* m : {"WFM", "DSB", "RAW"}) {
+            const std::size_t modesBefore = g_omni.putModes.size();
+            step(14260000.0, m);
+            step(14260000.0, m);
+            CHECK_EQ(g_omni.putModes.size(), modesBefore);
+        }
+        step(14300000.0, "WFM");
+        CHECK(step(14300000.0, "WFM").sentFrequency);
+        CHECK_EQ(g_omni.f, 14300000);
+        // outside 30 kHz..60 MHz: never sent
+        const std::size_t freqsBefore = g_omni.putFreqs.size();
+        step(101100000.0, "WFM");
+        step(101100000.0, "WFM");
+        step(20000.0, "WFM");
+        step(20000.0, "WFM");
+        CHECK_EQ(g_omni.putFreqs.size(), freqsBefore);
+        // while the rig transmits nothing is attempted; the change is sent when it stops
+        g_omni.tx = rig::PM_TX;
+        step(14400000.0, "USB");
+        step(14400000.0, "USB");
+        CHECK_EQ(g_omni.putFreqs.size(), freqsBefore);
+        g_omni.tx = rig::PM_RX;
+        CHECK(step(14400000.0, "USB").sentFrequency);
+        CHECK_EQ(g_omni.f, 14400000);
+        // a refused value is not retried until FoxSDR changes again
+        g_omni.failPuts = true;
+        step(14500000.0, "USB");
+        step(14500000.0, "USB");
+        const std::size_t attempts = g_omni.putFreqs.size();
+        step(14500000.0, "USB");
+        step(14500000.0, "USB");
+        CHECK_EQ(g_omni.putFreqs.size(), attempts);
+        g_omni.failPuts = false;
+        step(14510000.0, "USB");
+        CHECK(step(14510000.0, "USB").sentFrequency);
+        // the rig moves on its own and FoxSDR follows it there: that echo is not sent back
+        g_omni.f = 14600000;
+        step(14600000.0, "USB");
+        step(14600000.0, "USB");
+        CHECK_EQ(g_omni.f, 14600000);
+        // offline then back: a fresh baseline, nothing pushed
+        g_omni.st = rig::ST_NOTRESPONDING;
+        step(14700000.0, "LSB");
+        g_omni.st = rig::ST_ONLINE;
+        const std::size_t beforeRejoin = g_omni.putFreqs.size() + g_omni.putModes.size();
+        step(14700000.0, "LSB");
+        step(14700000.0, "LSB");
+        CHECK_EQ(g_omni.putFreqs.size() + g_omni.putModes.size(), beforeRejoin);
+        // opt-ins off: the same changes send nothing
+        g_omni.reset();
+        wc::OmniDrive off;
+        auto stepOff = [&](double foxHz, const char* foxMode) { return off.step(client.snapshot(), foxHz, foxMode, client); };
+        stepOff(7100000.0, "LSB");
+        stepOff(14200000.0, "USB");
+        stepOff(14200000.0, "USB");
+        CHECK_EQ(g_omni.count("putFreq"), std::size_t(0));
+        CHECK_EQ(g_omni.count("putMode"), std::size_t(0));
+        std::printf("  drive logic: baseline, debounce, no loop, unmapped modes, domain, transmit, refusal, echo, rejoin, opt-in off\n");
+    }
+    // End to end through the real engine: the mode opt-in sends, the frequency domain guard holds at VHF, and activation pushes nothing.
+    {
+        g_omniAbsent = false;
+        g_omni.reset();
+        g_omni.f = 101100000;
+        g_omni.md = rig::PM_SSB_U;
+        Rig r(fresh(dir), seams);
+        CHECK(r.status(op(FOXAPI_OP_RUN, 1)) == FOXAPI_OK);
+        CHECK(r.status(setting("cat.link.drive_frequency", "1")) == FOXAPI_OK);
+        CHECK(r.status(setting("cat.link.drive_mode", "1")) == FOXAPI_OK);
+        CHECK(r.status(setting("cat.link.mode", "omnirig")) == FOXAPI_OK);
+        CHECK(until(r, [&] { return std::abs(r.local->state().tunedHz - 101100000.0) < 1.0 && r.local->state().demodMode == FOXAPI_DEMOD_USB; }));
+        until(r, [&] { return false; }, 400);
+        CHECK_EQ(g_omni.count("putFreq"), std::size_t(0));   // activation pushed nothing
+        CHECK_EQ(g_omni.count("putMode"), std::size_t(0));
+        // the person changes FoxSDR's mode: the rig's mode follows, once
+        CHECK(r.status(op(FOXAPI_OP_SET_MODE, FOXAPI_DEMOD_LSB)) == FOXAPI_OK);
+        CHECK(until(r, [&] { return g_omni.count("putMode") == 1 && g_omni.md == rig::PM_SSB_L; }));
+        until(r, [&] { return false; }, 400);
+        CHECK_EQ(g_omni.count("putMode"), std::size_t(1));   // no feedback loop
+        CHECK(until(r, [&] { return r.fact("cat.link.sent") == "1"; }));
+        // a mode the rig has not got is not sent and stays active in FoxSDR
+        CHECK(r.status(op(FOXAPI_OP_SET_MODE, FOXAPI_DEMOD_WFM)) == FOXAPI_OK);
+        until(r, [&] { return false; }, 400);
+        CHECK_EQ(g_omni.count("putMode"), std::size_t(1));
+        CHECK_EQ(r.local->state().demodMode, static_cast<std::uint32_t>(FOXAPI_DEMOD_WFM));
+        // retuning FoxSDR at VHF is outside the drive domain: nothing is sent to the rig
+        CHECK(r.status(testing::cmd(FOXAPI_OP_SET_CENTRE, 99900000.0)) == FOXAPI_OK);
+        until(r, [&] { return false; }, 500);
+        CHECK_EQ(g_omni.count("putFreq"), std::size_t(0));
+        CHECK(r.status(setting("cat.link.mode", "off")) == FOXAPI_OK);
+    }
+}
+
+
 }  // namespace
 
 int main() {
@@ -547,7 +696,7 @@ int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const fs::path root = scratch("catlink");
     int n = 0;
-    for (auto fn : {testA, testB, testD, testE, testF}) {
+    for (auto fn : {testA, testB, testD, testE, testF, testG}) {
         const fs::path d = root / std::to_string(n++);
         std::error_code ec;
         fs::create_directories(d, ec);

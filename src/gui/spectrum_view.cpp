@@ -795,8 +795,18 @@ void SpectrumView::drawVfoOverlay(const VfoBand& band, float width, float height
     // visible (and grabbable per hitTest) instead of vanishing.
     drawList->AddLine(ImVec2(xLo, p0.y), ImVec2(xLo, p1.y), kVfoEdge);
     drawList->AddLine(ImVec2(xHi, p0.y), ImVec2(xHi, p1.y), kVfoEdge);
-    const float xCenter = 0.5f * (xLo + xHi);
-    drawList->AddLine(ImVec2(xCenter, p0.y), ImVec2(xCenter, p1.y), kVfoCenter);
+    // The carrier line: on the tuned frequency, which in USB/LSB is one
+    // EDGE of the one-sided band, not its midpoint. A caller that did
+    // not set carrierFrac (NaN) keeps the old midpoint line; a carrier
+    // scrolled out of the panel draws no line rather than a false one
+    // pinned to the panel edge.
+    if (band.carrierFrac >= 0.0 && band.carrierFrac <= 1.0) {
+        const float xCarrier = p0.x + static_cast<float>(band.carrierFrac) * width;
+        drawList->AddLine(ImVec2(xCarrier, p0.y), ImVec2(xCarrier, p1.y), kVfoCenter);
+    } else if (!(band.carrierFrac == band.carrierFrac)) {  // NaN: unset
+        const float xCenter = 0.5f * (xLo + xHi);
+        drawList->AddLine(ImVec2(xCenter, p0.y), ImVec2(xCenter, p1.y), kVfoCenter);
+    }
     drawList->PopClipRect();
     // No layout advance: the overlay shares the rectangle the spectrum item
     // already occupies; a second Dummy would double-space the layout.
@@ -815,8 +825,17 @@ SpectrumView::VfoHit SpectrumView::hitTest(double mouseXFrac, const VfoBand& ban
 
     const double dLo = std::fabs(mouseXFrac - lo);
     const double dHi = std::fabs(mouseXFrac - hi);
-    const bool nearLo = dLo <= tol;
-    const bool nearHi = dHi <= tol;
+    // An edge that coincides with the carrier (USB's low edge, LSB's
+    // high edge) is not a resize handle: the carrier does not move when
+    // the width changes, so grabbing it moves the band, like the
+    // interior. Only the outer edge resizes. Exact equality is the
+    // test - the caller derives both fractions from the same tuned
+    // frequency, and a merely-near carrier (a narrow symmetric band)
+    // keeps both resize edges.
+    const bool loIsCarrier = (band.carrierFrac == lo);
+    const bool hiIsCarrier = (band.carrierFrac == hi);
+    const bool nearLo = dLo <= tol && !loIsCarrier;
+    const bool nearHi = dHi <= tol && !hiIsCarrier;
     if (nearLo && nearHi) {
         // Band narrower than 2*tol (or zero-width): nearer edge wins so
         // both edges of a narrow band stay individually grabbable. Exact
@@ -828,6 +847,12 @@ SpectrumView::VfoHit SpectrumView::hitTest(double mouseXFrac, const VfoBand& ban
     }
     if (nearLo) { return VfoHit::EdgeLow; }
     if (nearHi) { return VfoHit::EdgeHigh; }
+    // Within tolerance of the carrier edge, just outside the band: still
+    // the move handle, not empty spectrum (a click there would retune
+    // onto the carrier the hand was aiming at).
+    if ((loIsCarrier && dLo <= tol) || (hiIsCarrier && dHi <= tol)) {
+        return VfoHit::Center;
+    }
     // Edges checked first: within tolerance an edge beats Center, otherwise
     // a narrow band could never be resized, only moved.
     if (mouseXFrac >= lo && mouseXFrac <= hi) { return VfoHit::Center; }

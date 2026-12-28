@@ -363,6 +363,7 @@ void Engine::wireCFacts(const std::function<void(const std::string&, const std::
         fact("cat.link.refused", std::to_string(cl.refused));
         fact("cat.link.blocked", std::to_string(cl.blocked));
         fact("cat.link.served", std::to_string(cl.served));
+        fact("cat.link.sent", std::to_string(cl.sent));
         fact("cat.link.omnirig.needed", wc::CatLink::omniRigNeededSentence());
     }
     // THE LOGGER'S RADIO INFORMATION (row H6): what the program we follow says its radios are doing; LOCAL only like every fact of this lane
@@ -914,7 +915,7 @@ void Engine::pumpWireC() {
             }
         }
     }
-    // THE CAT LINK (screen lane S5b; engine/cat_link.hpp): follows a rig over a serial port or OmniRig, or answers a logging program on a virtual COM port; receive side only, off by default; a change of settings restarts it
+    // THE CAT LINK (screen lane S5b; engine/cat_link.hpp): follows a rig over a serial port or OmniRig, or answers a logging program on a virtual COM port; off by default, and sending frequency/mode back through OmniRig is a separate opt-in; a change of settings restarts it
     {
         wc::CatLinkConfig cfg;
         cfg.mode = s.settings().get("cat.link.mode");
@@ -925,8 +926,10 @@ void Engine::pumpWireC() {
         cfg.rig = static_cast<int>(s.settings().getInt("cat.link.rig"));
         cfg.followFrequency = s.settings().getBool("cat.link.follow_frequency");
         cfg.followMode = s.settings().getBool("cat.link.follow_mode");
+        cfg.driveFrequency = s.settings().getBool("cat.link.drive_frequency");
+        cfg.driveMode = s.settings().getBool("cat.link.drive_mode");
         const std::string sig = cfg.mode + "|" + cfg.port + "|" + cfg.dialect + "|" + std::to_string(cfg.baud) + "|" + std::to_string(cfg.stopBits) + "|" + std::to_string(cfg.rig) + "|" +
-                                (cfg.followFrequency ? "1" : "0") + "|" + (cfg.followMode ? "1" : "0");
+                                (cfg.followFrequency ? "1" : "0") + "|" + (cfg.followMode ? "1" : "0") + "|" + (cfg.driveFrequency ? "1" : "0") + "|" + (cfg.driveMode ? "1" : "0");
         if (sig != s.catLinkApplied) {
             s.catLinkApplied = sig;
             wc::CatLinkSeams seams = s.catLinkSeams;

@@ -277,6 +277,51 @@ int main() {
         CHECK(SpectrumView::hitTest(0.25, okBand, static_cast<double>(qnan)) == VfoHit::EdgeLow);
     }
 
+    // --- vfoBandEdgesHz: the drawn band per side. USB is [carrier,
+    // carrier + bw], LSB is [carrier - bw, carrier], symmetric modes
+    // (AM/DSB/NFM/WFM/CW/RAW) are carrier +/- bw/2. Exact figures: the
+    // inputs are whole Hz, so no tolerance is needed.
+    {
+        using Side = SpectrumView::VfoBandSide;
+        const auto usb = SpectrumView::vfoBandEdgesHz(3800000.0, 2700.0, Side::Upper);
+        CHECK(usb.lowHz == 3800000.0 && usb.highHz == 3802700.0);
+        const auto lsb = SpectrumView::vfoBandEdgesHz(3800000.0, 2700.0, Side::Lower);
+        CHECK(lsb.lowHz == 3797300.0 && lsb.highHz == 3800000.0);
+        const auto am = SpectrumView::vfoBandEdgesHz(3800000.0, 6000.0, Side::Symmetric);
+        CHECK(am.lowHz == 3797000.0 && am.highHz == 3803000.0);
+        // Zero bandwidth collapses onto the carrier on every side.
+        for (Side side : {Side::Upper, Side::Lower, Side::Symmetric}) {
+            const auto zero = SpectrumView::vfoBandEdgesHz(3800000.0, 0.0, side);
+            CHECK(zero.lowHz == 3800000.0 && zero.highHz == 3800000.0);
+        }
+    }
+
+    // --- hitTest with a carrier edge (one-sided SSB band): the edge on
+    // the carrier moves the band, only the outer edge resizes.
+    {
+        // USB band [0.5, 0.75], carrier on the low edge.
+        VfoBand usb{0.5, 0.75, false};
+        usb.carrierFrac = 0.5;
+        CHECK(SpectrumView::hitTest(0.5, usb, 0.0625) == VfoHit::Center);
+        CHECK(SpectrumView::hitTest(0.46875, usb, 0.0625) == VfoHit::Center);
+        CHECK(SpectrumView::hitTest(0.75, usb, 0.0625) == VfoHit::EdgeHigh);
+        CHECK(SpectrumView::hitTest(0.625, usb, 0.0625) == VfoHit::Center);
+        CHECK(SpectrumView::hitTest(0.375, usb, 0.0625) == VfoHit::None);
+        // LSB band [0.25, 0.5], carrier on the high edge.
+        VfoBand lsb{0.25, 0.5, false};
+        lsb.carrierFrac = 0.5;
+        CHECK(SpectrumView::hitTest(0.5, lsb, 0.0625) == VfoHit::Center);
+        CHECK(SpectrumView::hitTest(0.53125, lsb, 0.0625) == VfoHit::Center);
+        CHECK(SpectrumView::hitTest(0.25, lsb, 0.0625) == VfoHit::EdgeLow);
+        CHECK(SpectrumView::hitTest(0.625, lsb, 0.0625) == VfoHit::None);
+        // A carrier merely NEAR an edge (narrow symmetric band) keeps
+        // both resize edges: only exact coincidence is the SSB case.
+        VfoBand narrow{0.4375, 0.5625, false};
+        narrow.carrierFrac = 0.5;
+        CHECK(SpectrumView::hitTest(0.4375, narrow, 0.0625) == VfoHit::EdgeLow);
+        CHECK(SpectrumView::hitTest(0.5625, narrow, 0.0625) == VfoHit::EdgeHigh);
+    }
+
     // --- binToXFrac: identity for the full range. draw() lays bin i of n at
     // x fraction i/(n-1); the windowed map must reproduce that exactly for
     // the window [0, n-1] or zoomed and unzoomed traces would jump.
