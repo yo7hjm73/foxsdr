@@ -49,7 +49,8 @@ std::string shown(double hz) {
 // two ever disagree the combo shows one word for the value and another for the
 // step beside it, which is the confusion this whole change exists to end.
 void testEveryOfferedStepReadsAsItsLabel() {
-    const char* const labels[] = {"200k", "150k", "12.5k", "10k", "6k", "3k"};
+    const char* const labels[] = {"200k", "150k", "12.5k", "10k",  "6k",   "3k",
+                                  "2.7k", "2.4k", "2.1k",  "1.8k", "1.5k", "1k"};
     for (int i = 0; i < cascade::gui::kBwCount; ++i) {
         CHECK(shown(cascade::gui::kBwHz[i]) == std::string(labels[i]));
         // ...and each one is recognised as itself, not as a neighbour.

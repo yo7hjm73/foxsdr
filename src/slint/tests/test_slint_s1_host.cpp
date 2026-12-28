@@ -45,8 +45,9 @@ int main() {
     for (unsigned m = FOXAPI_DEMOD_NFM; m <= FOXAPI_DEMOD_RAW; ++m) {
         const auto p = widthPresets(m);
         CHECK(!p.empty());
-        for (std::size_t i = 0; i < p.size(); ++i) { CHECK(p[i] >= 3000.0); if (i > 0) { CHECK(p[i] > p[i - 1]); } }   // the engine holds a width at 3 kHz or more; narrowest first
+        for (std::size_t i = 0; i < p.size(); ++i) { CHECK(p[i] >= 1000.0); if (i > 0) { CHECK(p[i] > p[i - 1]); } }   // the engine holds a width at 1 kHz or more; narrowest first
     }
+    CHECK(widthPresets(FOXAPI_DEMOD_USB).front() == 1000.0 && widthPresets(FOXAPI_DEMOD_CW).front() == 1000.0);
     CHECK(widthPresets(FOXAPI_DEMOD_AM) != widthPresets(FOXAPI_DEMOD_NFM));                    // a mode has its own list
     CHECK(isFmMode(FOXAPI_DEMOD_NFM) && isFmMode(FOXAPI_DEMOD_WFM) && !isFmMode(FOXAPI_DEMOD_AM) && !isFmMode(FOXAPI_DEMOD_USB));
     CHECK(widthText(12500.0) == "12.5 kHz" && widthText(3000.0) == "3 kHz" && widthText(225000.0) == "225 kHz" && widthText(500.0) == "500 Hz");

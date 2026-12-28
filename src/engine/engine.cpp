@@ -8537,6 +8537,7 @@ void Engine::setBandwidthIndex(int index) {
     const double before = rx().vfoBandwidthHz_;
     rx().bandwidthIndex_ = index;
     rx().vfoBandwidthHz_ = kBwHz[index];
+    clearNarrowerPassbandEdges();
     applyChannelBandwidth();
     // A pick of the step already in force changes nothing and says nothing.
     if (rx().vfoBandwidthHz_ != before) { logBandwidthChange("bandwidth list"); }
@@ -8556,6 +8557,24 @@ void Engine::takeModePassband(int index) {
 
 // A HAND set the width in force: it is this mode's from now on.
 void Engine::rememberHandPassband() { modePassbandHz_[static_cast<std::size_t>(std::clamp(rx().modeIndex_, 0, 7))] = rx().vfoBandwidthHz_; }
+
+// Widening must be audible. The typed low/high cuts (SET_PASSBAND) sit in
+// cascade with the channel width and the narrower of the two wins, so a
+// hand that narrowed by the cuts and then picks a wider width heard no
+// change at all. A hand-set width wider than the cuts therefore turns the
+// cuts off; their figures stay in rx() and the tick brings them back.
+// AM's cuts are extents either side of the carrier, so their width is the
+// sum; SSB/CW cuts are audio edges, so theirs is the difference.
+void Engine::clearNarrowerPassbandEdges() {
+    Receiver& r = rx();
+    if (!r.passbandOn_) { return; }
+    const double edgeWidthHz = (r.modeIndex_ == 2)  // AM in kModeNames order
+                                   ? r.passbandLowHz_ + r.passbandHighHz_
+                                   : r.passbandHighHz_ - r.passbandLowHz_;
+    if (!(edgeWidthHz < r.vfoBandwidthHz_)) { return; }
+    r.passbandOn_ = false;
+    (void)r.pipeline_.setPassband(false, r.passbandLowHz_, r.passbandHighHz_, r.passbandShiftHz_);
+}
 
 void Engine::setModeIndex(int index) {
     if (index < 0 || index >= 8) { return; }
@@ -9853,11 +9872,12 @@ FoxCommandResult Engine::applyCommand(const FoxCommand& c, const std::string& lo
             return res;
         }
         case FOXAPI_OP_SET_BANDWIDTH: {
-            // [3 kHz, 90% of the channel rate]; -1 for a width the steps do
+            // [1 kHz, 90% of the channel rate]; -1 for a width the steps do
             // not carry, so the combo letters the real figure and ticks none.
             const double bwHi = kVfoBwMaxChanFrac * rx().pipeline_.channelRateHz();
             const double bwBefore = rx().vfoBandwidthHz_;
             rx().vfoBandwidthHz_ = std::max(kVfoBwMinHz, std::min(c.num[0], bwHi));
+            if (c.ival[0] != FOXAPP_BANDWIDTH_RECALLED) { clearNarrowerPassbandEdges(); }
             applyChannelBandwidth();
             rx().bandwidthIndex_ = bandwidthStepIndex(rx().vfoBandwidthHz_);
             if (rx().vfoBandwidthHz_ != bwBefore) { logBandwidthChange("remote request"); }
@@ -9888,6 +9908,7 @@ FoxCommandResult Engine::applyCommand(const FoxCommand& c, const std::string& lo
             const double bwHi = kVfoBwMaxChanFrac * rx().pipeline_.channelRateHz();
             const double dragBefore = rx().vfoBandwidthHz_;
             rx().vfoBandwidthHz_ = std::max(kVfoBwMinHz, std::min(c.num[0], bwHi));
+            clearNarrowerPassbandEdges();
             applyChannelBandwidth();
             if (rx().vfoBandwidthHz_ != dragBefore) { rx().vfoBandwidthDragged_ = true; }   // logged once, when the drag settles (BANDWIDTH_DRAG_END)
             rememberHandPassband();

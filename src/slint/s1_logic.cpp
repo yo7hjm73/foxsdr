@@ -56,8 +56,8 @@ std::vector<double> widthPresets(unsigned m) {
         case FOXAPI_DEMOD_AM: return {3000.0, 4000.0, 6000.0, 9000.0, 10000.0, 15000.0};
         case FOXAPI_DEMOD_DSB: return {3000.0, 6000.0, 10000.0, 15000.0};
         case FOXAPI_DEMOD_USB:
-        case FOXAPI_DEMOD_LSB: return {3000.0, 4000.0, 6000.0};
-        case FOXAPI_DEMOD_CW: return {3000.0, 4000.0, 6000.0};
+        case FOXAPI_DEMOD_LSB:
+        case FOXAPI_DEMOD_CW: return {1000.0, 1500.0, 1800.0, 2100.0, 2400.0, 2700.0, 3000.0, 4000.0, 6000.0};
         case FOXAPI_DEMOD_RAW:
         default: return {12500.0, 50000.0, 150000.0, 200000.0};
     }

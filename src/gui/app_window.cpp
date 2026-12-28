@@ -261,7 +261,8 @@ constexpr float kSoapyGainMaxDb = 60.0f;
 cascade::gui::AppWindow* g_dropTarget = nullptr;
 
 // Bandwidth options offered in the combo, widest first.
-constexpr const char* kBwLabels[6] = {"200k", "150k", "12.5k", "10k", "6k", "3k"};
+constexpr const char* kBwLabels[12] = {"200k", "150k", "12.5k", "10k",  "6k",   "3k",
+                                       "2.7k", "2.4k", "2.1k",  "1.8k", "1.5k", "1k"};
 // kBwHz and kBwCount now live in app_window.hpp beside bandwidthStepIndex and
 // formatBandwidth, so a test can reach the pair that decides what the combo
 // says against what the receiver is running. kBwLabels stays here: it is only

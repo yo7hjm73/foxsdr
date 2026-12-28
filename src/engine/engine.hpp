@@ -1315,6 +1315,10 @@ private:
     std::array<double, 8> modePassbandHz_{};
     void takeModePassband(int index);   // the entered mode's width into rx() (the caller applies it)
     void rememberHandPassband();
+    // A hand-set width wider than the passband edges in force turns those edges off (figures kept):
+    // the edges are a second filter in cascade and the narrower wins, so without this widening
+    // the width after narrowing by typed low/high cuts changed nothing that could be heard.
+    void clearNarrowerPassbandEdges();
     bool& vfoBandwidthDragged_ = receivers_[0]->vfoBandwidthDragged_;
     bool& userMuted_ = receivers_[0]->userMuted_;
 

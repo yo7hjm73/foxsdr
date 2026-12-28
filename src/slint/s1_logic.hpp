@@ -42,7 +42,7 @@ std::vector<std::string> meterUnitNames();   // "Level in dB", "S units", "Level
 
 // ============================================================ passband ============================================================
 // The widths a mode's preset list offers, in Hz, narrowest first. FM modes (NFM, WFM) are the engine's five FM widths (FOXAPP_OP_SET_FM_WIDTH); the others are widths for SET_BANDWIDTH, which the
-// engine holds at 3 kHz or more and at 0.9 of the channel rate.
+// engine holds at 1 kHz or more and at 0.9 of the channel rate.
 std::vector<double> widthPresets(unsigned demodMode);
 bool isFmMode(unsigned demodMode);
 // "12.5 kHz", "150 kHz", "3 kHz" (not translated: a figure and its unit).

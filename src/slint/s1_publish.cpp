@@ -270,7 +270,7 @@ struct S1Publisher::Impl {
             std::vector<std::string> names;
             for (const double w : presets) { names.push_back(tr("Width") + " " + widthText(w)); }
             choice(v, "p.width", tr("Width preset"), names, at, [this, presets](int i) { send(kRadio, tr("Width preset"), cmd(FOXAPI_OP_SET_BANDWIDTH, 0, 0, presets[static_cast<std::size_t>(i)])); },
-                   tr("Widths for the mode you are in. The radio holds the width at 3 kHz or more."));
+                   tr("Widths for the mode you are in. The radio holds the width at 1 kHz or more. Picking a width wider than the passband edges below turns those edges off, so the width you pick is the width you hear."));
         }
         choice(v, "p.shape", tr("Filter shape"), shapeNames(), static_cast<int>(st.filterShape), [this](int i) { send(kRadio, tr("Filter shape"), cmd(FOXAPI_OP_SET_FILTER_SHAPE, i)); },
                tr("How square the channel filter's edges are: sharp cuts a neighbour closer, soft rings less."));
