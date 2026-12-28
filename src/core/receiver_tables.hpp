@@ -75,8 +75,12 @@ inline bool asyncOpenStillWanted(std::uint64_t requestedAtGen,
 // here rather than there.
 //
 // The steps the Bandwidth combo offers, widest first. app_window.cpp letters
-// them from kBwLabels, which must stay in step with this.
-inline constexpr double kBwHz[6] = {200000.0, 150000.0, 12500.0, 10000.0, 6000.0, 3000.0};
+// them from kBwLabels, which must stay in step with this. Below 3 kHz the
+// steps are the SSB/CW widths a hand actually picks; 1 kHz is the floor the
+// demodulator itself accepts (dsp/demod.cpp kSsbMinBandwidthHz). The first
+// six entries keep their indices, so kModeDefaultBw below is untouched.
+inline constexpr double kBwHz[12] = {200000.0, 150000.0, 12500.0, 10000.0, 6000.0, 3000.0,
+                                     2700.0,   2400.0,   2100.0,   1800.0,  1500.0, 1000.0};
 inline constexpr int kBwCount = static_cast<int>(sizeof(kBwHz) / sizeof(kBwHz[0]));
 
 // WHICH OF THE OFFERED STEPS A BANDWIDTH IS, OR -1 FOR NONE OF THEM.
@@ -104,7 +108,7 @@ inline int bandwidthStepIndex(double hz) {
 // value that may be none of them: "200k", "40k", "12.5k", "3k". Three decimals
 // of a kilohertz is one hertz, and the trailing zeros come off, so a table
 // value reads exactly as its own label does and a preset's own figure reads as
-// itself rather than as the nearest word in the table. Nothing below 3 kHz can
+// itself rather than as the nearest word in the table. Nothing below 1 kHz can
 // arrive - kVfoBwMinHz is the floor every writer clamps to.
 inline void formatBandwidth(double hz, char* out, std::size_t n) {
     int len = std::snprintf(out, n, "%.3f", hz / 1000.0);
@@ -187,10 +191,13 @@ constexpr double kDeemphUs[3] = {50.0, 75.0, 0.0};
 constexpr int kDeemphCount = 3;
 
 // VFO bandwidth clamp for edge drags and config restore:
-// [3 kHz, 90% of the channel rate]. The lower bound keeps the band visible,
-// grabbable and audible; the upper bound leaves the Vfo's decimating filter
+// [1 kHz, 90% of the channel rate]. The lower bound is the narrowest width
+// the sideband demodulator can build (dsp/demod.cpp kSsbMinBandwidthHz:
+// below it the tap cap cannot keep the transition intact); narrower CW
+// work belongs to the passband edges, which go to 50 Hz. The upper bound
+// leaves the Vfo's decimating filter
 // a transition band instead of demanding a brick wall at Nyquist.
-constexpr double kVfoBwMinHz = 3000.0;
+constexpr double kVfoBwMinHz = 1000.0;
 
 constexpr double kVfoBwMaxChanFrac = 0.9;
 
