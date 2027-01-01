@@ -141,6 +141,7 @@ export component SpectrumView inherits Rectangle {
     in property <bool> show-vfo: true;               // false while the Airband monitor listens: no band, no grabs
     in property <float> vfo-pos;                     // the band's CENTRE, 0..1 of the plot width
     in property <float> vfo-half;                    // half its width, 0..1 of the plot width
+    in property <int> vfo-side;                      // 0 symmetric, 1 upper (USB), -1 lower (LSB): the band sits one side of the carrier
     in property <bool> band-dragging;                // the host's own drag state: a brighter fill
     in property <bool> cursor-visible;
     in property <float> cursor-pos;                  // 0..1 of the plot width
@@ -178,8 +179,8 @@ export component SpectrumView inherits Rectangle {
     // ---- private ----
     property <length> ribbon-h: root.ribbon-size <= 0 ? 0px : root.ribbon-size == 1 ? 8px : root.ribbon-size == 2 ? 13px : 20px;
     property <length> edge-zone: 6px;                                   // the edge hit zone
-    property <length> band-l: root.snap(root.plot-w * (root.vfo-pos - root.vfo-half));   // plot coordinates
-    property <length> band-r: root.snap(root.plot-w * (root.vfo-pos + root.vfo-half));
+    property <length> band-l: root.snap(root.plot-w * (root.vfo-pos - (root.vfo-side > 0 ? 0 : root.vfo-side < 0 ? 2 * root.vfo-half : root.vfo-half)));   // plot coordinates
+    property <length> band-r: root.snap(root.plot-w * (root.vfo-pos + (root.vfo-side < 0 ? 0 : root.vfo-side > 0 ? 2 * root.vfo-half : root.vfo-half)));
     property <int> press-zone;                                          // set at a left press: 0 off the band, 1 band, 2 left edge, 3 right edge
     property <bool> press-off-band;
     property <bool> prev-off-band;                  // the press before this one was on the empty plot (a double-click's second press lands on the band the first one tuned)
@@ -287,7 +288,7 @@ export component SpectrumView inherits Rectangle {
             Rectangle { x: root.band-l; y: 0px; width: 1px; height: parent.height; background: Theme.vfo; }
             Rectangle { x: root.band-r; y: 0px; width: 1px; height: parent.height; background: Theme.vfo; }
             DashColumn {
-                x: root.snap((root.band-l + root.band-r) / 2);
+                x: root.snap(root.plot-w * root.vfo-pos);   // on the carrier, as in the Standard window
                 y: 0px;
                 width: 1px;
                 height: parent.height;

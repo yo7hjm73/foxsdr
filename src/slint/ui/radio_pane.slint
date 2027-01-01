@@ -79,6 +79,7 @@ export struct RadioPaneData {
     markers: [UserMarker],
     vfo-pos: float,
     vfo-half: float,
+    vfo-side: int,
     show-vfo: bool,
     // LANE X, row P1: what the single layout's picture already carries, for THIS radio's pane (the Airband monitor listens on the selected radio, so only that pane has marks; the reception-gap break and the range rail are every radio's own)
     airband-channels: [AirbandChannel],   // the monitor's channel marks on the spectrum
@@ -379,6 +380,7 @@ export component RadioPane inherits Rectangle {
         mark-tab-clicked(i, x, y) => { root.mark-tab-clicked(root.data.radio, i, false, x, y); }
         vfo-pos: root.data.vfo-pos;
         vfo-half: root.data.vfo-half;
+        vfo-side: root.data.vfo-side;
         show-vfo: root.data.show-vfo;
         airband-channels: root.data.airband-channels;
         airband-block: root.data.airband-block;

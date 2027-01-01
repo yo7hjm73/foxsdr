@@ -198,7 +198,7 @@ void WorkspacePublisher::publishPane(RadioView& rv, const PaneContext& ctx) {
             dirty = true;
         }
     }
-    if (d.vfo_pos != fig.vfoPos || d.vfo_half != fig.vfoHalf) { d.vfo_pos = fig.vfoPos; d.vfo_half = fig.vfoHalf; dirty = true; }
+    if (d.vfo_pos != fig.vfoPos || d.vfo_half != fig.vfoHalf || d.vfo_side != fig.vfoSide) { d.vfo_pos = fig.vfoPos; d.vfo_half = fig.vfoHalf; d.vfo_side = fig.vfoSide; dirty = true; }
     {   // LANE X, row P1: what the single layout's picture carries, for this radio's pane: the tuned band hidden while the Airband monitor listens on this radio, the monitor's channel marks and
         // sentences, the waterfall's reception-gap break and the range-changed rail. `fig` is this radio's own (the monitor's fields are filled only for the radio it listens on).
         if (d.show_vfo == fig.airListening) { d.show_vfo = !fig.airListening; dirty = true; }

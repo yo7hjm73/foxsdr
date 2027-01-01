@@ -107,6 +107,7 @@ struct PaneFigures {
     bool peakAgeSet = false, showPeak = false;
     std::vector<Tick> ageTicks, freqTicks, dbTicks;
     float vfoPos = 0, vfoHalf = 0;
+    int vfoSide = 0;  // 0 symmetric, 1 upper (USB: band above the carrier), -1 lower (LSB)
     std::vector<FigureBand> ribbon;
     std::vector<FigureBookmark> bookmarks;
     std::vector<double> bookmarkHz;             // lane B (S23): the frequency of each bookmark name drawn, in the order of `bookmarks` (a click on the name tunes there)

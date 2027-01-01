@@ -3961,6 +3961,7 @@ int main(int argc, char** argv) {
         }
         fig.vfoPos = rv.frac(st.tunedHz);
         fig.vfoHalf = static_cast<float>(v.spanHz > 0 ? st.bandwidthHz / 2.0 / v.spanHz : 0.0);
+        fig.vfoSide = st.demodMode == FOXAPI_DEMOD_USB ? 1 : st.demodMode == FOXAPI_DEMOD_LSB ? -1 : 0;  // one-sided shading, as in the Standard window
         const std::uint32_t accentRgb = [&] { const slint::Color c = ui->global<Theme>().get_accent(); return (static_cast<std::uint32_t>(c.red()) << 16) | (static_cast<std::uint32_t>(c.green()) << 8) | c.blue(); }();
         haveRibbon = false;
         for (const auto& b : lists.bands) {
@@ -4085,6 +4086,7 @@ int main(int argc, char** argv) {
         if (psigs.changed("db", sigOf(fig.dbTicks))) { std::vector<DbTick> dt; for (const auto& tk : fig.dbTicks) { dt.push_back({static_cast<float>(tk.frac), ss(tk.label)}); } ui->set_db_ticks(std::make_shared<slint::VectorModel<DbTick>>(std::move(dt))); }
         ui->set_vfo_pos(fig.vfoPos);
         ui->set_vfo_half(fig.vfoHalf);
+        ui->set_vfo_side(fig.vfoSide);
         ui->set_show_vfo(!fig.airListening);
         airMarksMax = std::max(airMarksMax, fig.airMarks.size());
         if (fig.airListening) { ui->set_show_peak(false); }

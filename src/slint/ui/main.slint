@@ -432,7 +432,7 @@ export component MainWindow inherits Window {
     in property <[DbTick]> db-ticks: [];
     in property <[AxisTick]> freq-ticks: [];
     in property <string> axis-unit: "MHz";   // not-translated: a frequency unit
-    in property <float> vfo-pos: 0.5; in property <float> vfo-half: 0.01; in property <bool> show-vfo: true;
+    in property <float> vfo-pos: 0.5; in property <float> vfo-half: 0.01; in property <int> vfo-side: 0; in property <bool> show-vfo: true;
     in property <[BandSegment]> ribbon: [];
     in property <int> ribbon-size: 1;
     in property <[BookmarkMark]> bookmarks: [];
@@ -1059,7 +1059,7 @@ export component MainWindow inherits Window {
                             mark-tab-clicked(i, x, y) => { root.mark-tab-clicked(i, false, x, y); }
                             peak-text: root.peak-text; peak-age: root.peak-age; show-peak: root.show-peak; span-text: root.span-text;
                             show-ctun: true; ctun-on: root.centre-tuning-on; ctun-clicked => { root.centre-tuning-clicked(); }
-                            vfo-pos: root.vfo-pos; vfo-half: root.vfo-half; show-vfo: root.show-vfo;
+                            vfo-pos: root.vfo-pos; vfo-half: root.vfo-half; vfo-side: root.vfo-side; show-vfo: root.show-vfo;
                             airband-channels: root.airband-channels; airband-block: root.airband-block; airband-hearing: root.airband-hearing;
                             bands: root.ribbon; ribbon-size: root.band-plan-on ? root.ribbon-size : 0;
                             bookmarks: root.bookmarks; plugin-marks: root.marks; user-markers: root.markers;
