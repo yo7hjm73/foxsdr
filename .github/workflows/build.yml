@@ -644,6 +644,20 @@ jobs:
             if ($p.ExitCode -ne 0 -or $line.Trim() -ne "FoxSDR $env:CASCADE_VERSION") { throw "${rel}: expected 'FoxSDR $env:CASCADE_VERSION'" }
           }
 
+      # The WiNRADiO G315 helper: 32-bit, because WRG315API.DLL is 32-bit and FoxSDR is 64-bit. Built on its own and staged into
+      # build\Release, where the installer picks it up beside cascade.exe (installer\cascade.iss).
+      - name: Build the G315 helper (Win32)
+        shell: pwsh
+        run: |
+          cmake -S tools/g315_helper -B build-g315 -G "Visual Studio 17 2022" -A Win32
+          if ($LASTEXITCODE -ne 0) { throw 'g315 helper configure failed' }
+          cmake --build build-g315 --config Release --target g315_helper32 -- -m
+          if ($LASTEXITCODE -ne 0) { throw 'g315 helper build failed' }
+          $helper = Get-ChildItem -Recurse build-g315 -Filter g315_helper32.exe | Select-Object -First 1
+          if (-not $helper) { throw 'g315_helper32.exe was not produced' }
+          Copy-Item $helper.FullName build\Release\g315_helper32.exe
+          "g315_helper32.exe $((Get-FileHash build\Release\g315_helper32.exe -Algorithm SHA256).Hash)"
+
       - name: Find Inno Setup and the VC redistributable
         shell: pwsh
         run: |
