@@ -1,14 +1,18 @@
 {
-  "FoxSDR reads a transceiver's frequency and mode and moves its own centre and mode to match (a panadapter), or answers a logging program on a virtual COM port. It never sends a command that keys the transmitter. Over a serial port the only messages it sends to a rig are the two reads FA; and MD;. Through OmniRig you can also switch on sending FoxSDR's frequency and mode back to the rig, below; only those two values are ever sent, never transmit.": "FoxSDR citește frecvența și modul unui transceiver și își mută propriul centru și mod ca să se potrivească (un panadapter), sau răspunde unui program de jurnal pe un port COM virtual. Nu trimite niciodată o comandă care pornește emițătorul. Pe un port serial, singurele mesaje pe care le trimite unui transceiver sunt cele două citiri FA; și MD;. Prin OmniRig poți porni mai jos și trimiterea frecvenței și modului FoxSDR înapoi la transceiver; se trimit doar aceste două valori, niciodată emisia.",
-  "Off unless you switch it on. Changing FoxSDR's mode then also sets the transceiver's mode. Modes the rig has not got (WFM, DSB, RAW) are not sent and stay active in FoxSDR.": "Oprit până îl pornești tu. Schimbarea modului în FoxSDR setează atunci și modul transceiverului. Modurile pe care transceiverul nu le are (WFM, DSB, RAW) nu se trimit și rămân active în FoxSDR.",
-  "Off unless you switch it on. Tuning FoxSDR then also tunes the transceiver, through OmniRig. Only the frequency is sent, never transmit, and nothing is sent while the rig transmits.": "Oprit până îl pornești tu. Acordarea FoxSDR acordează atunci și transceiverul, prin OmniRig. Se trimite doar frecvența, niciodată emisia, și nu se trimite nimic cât timp transceiverul emite.",
-  "Send FoxSDR's frequency to the rig": "Trimite frecvența FoxSDR la transceiver",
-  "Send FoxSDR's mode to the rig": "Trimite modul FoxSDR la transceiver",
  "code": "ro",
  "englishName": "Romanian",
  "machine": true,
  "name": "Română",
  "strings": {
+  "FoxSDR reads a transceiver's frequency and mode and moves its own centre and mode to match (a panadapter), or answers a logging program on a virtual COM port. It never sends a command that keys the transmitter. Over a serial port the only messages it sends to a rig are the two reads FA; and MD;. Through OmniRig you can also switch on sending FoxSDR's frequency and mode back to the rig, below; only those two values are ever sent, never transmit.": "FoxSDR citește frecvența și modul unui transceiver și își mută propriul centru și mod ca să se potrivească (un panadapter), sau răspunde unui program de jurnal pe un port COM virtual. Nu trimite niciodată o comandă care pornește emițătorul. Pe un port serial, singurele mesaje pe care le trimite unui transceiver sunt cele două citiri FA; și MD;. Prin OmniRig poți porni mai jos și trimiterea frecvenței și modului FoxSDR înapoi la transceiver; se trimit doar aceste două valori, niciodată emisia.",
+  "Off unless you switch it on. Changing FoxSDR's mode then also sets the transceiver's mode. Modes the rig has not got (WFM, DSB, RAW) are not sent and stay active in FoxSDR.": "Oprit până îl pornești tu. Schimbarea modului în FoxSDR setează atunci și modul transceiverului. Modurile pe care transceiverul nu le are (WFM, DSB, RAW) nu se trimit și rămân active în FoxSDR.",
+  "Off unless you switch it on. Tuning FoxSDR then also tunes the transceiver, through OmniRig. Only the frequency is sent, never transmit, and nothing is sent while the rig transmits.": "Oprit până îl pornești tu. Acordarea FoxSDR acordează atunci și transceiverul, prin OmniRig. Se trimite doar frecvența, niciodată emisia, și nu se trimite nimic cât timp transceiverul emite.",
+  "Send FoxSDR's frequency to the rig": "Trimite frecvența FoxSDR la transceiver",
+  "Send FoxSDR's mode to the rig": "Trimite modul FoxSDR la transceiver",
+  "Spectrum centre follows the rig (I/Q panadapter)": "Centrul spectrului urmează transceiverul (panadapter I/Q)",
+  "Off unless you switch it on. For a rig whose analogue I/Q output feeds a sound card (for example a Xiegu G90): the spectrum centre then follows the rig's dial and the VFO stays centred, instead of moving inside the sound card's span. With any other source it changes nothing.": "Oprit până îl pornești tu. Pentru un transceiver a cărui ieșire I/Q analogică intră într-o placă de sunet (de exemplu un Xiegu G90): centrul spectrului urmează atunci frecvența transceiverului și VFO-ul rămâne centrat, în loc să se miște în interiorul benzii plăcii de sunet. Cu orice altă sursă nu schimbă nimic.",
+  "Xiegu G90 (I/Q) preset": "Presetare Xiegu G90 (I/Q)",
+  "For a Xiegu G90 whose I/Q output is plugged into a stereo line-in: sets I/Q (stereo), Swap I/Q and 48000 Hz, and switches on the I/Q correction. Choose the line-in above, set Centre to the rig's dial, then Open.": "Pentru un Xiegu G90 a cărui ieșire I/Q e legată la o intrare de linie stereo: setează I/Q (stereo), Swap I/Q și 48000 Hz și pornește corecția I/Q. Alege intrarea de linie mai sus, pune la Centre frecvența transceiverului, apoi Open.",
   "   ALERT ONLY": "   DOAR ALERTE",
   "   NAMED ONLY": "   DOAR CU NUME",
   "  (%d files)": "  (%d fișiere)",
@@ -6587,6 +6591,8 @@
   "Quit": "Ieșire",
   "CLASSIC": "CLASIC",
   "FLOOR %s · CEILING %s · auto": "PODEA %s · PLAFON %s · auto",
-  "FLOOR %s · CEILING %s · manual": "PODEA %s · PLAFON %s · manual"
+  "FLOOR %s · CEILING %s · manual": "PODEA %s · PLAFON %s · manual",
+  "WiNRADiO G315 (narrow IF)": "WiNRADiO G315 (IF îngust)",
+  "WiNRADiO G315 (narrow IF, vendor library)": "WiNRADiO G315 (IF îngust, biblioteca producătorului)"
  }
 }

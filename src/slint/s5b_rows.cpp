@@ -160,6 +160,9 @@ void S5Rows::buildCat(std::vector<Row>& v) {
         tick(v, "b.cat.dm", tr("Send FoxSDR's mode to the rig"), wc("cat.link.drive_mode") == "1",
              [put](bool on) { put(tr("Send FoxSDR's mode to the rig"), "cat.link.drive_mode", on ? "1" : "0"); },
              tr("Off unless you switch it on. Changing FoxSDR's mode then also sets the transceiver's mode. Modes the rig has not got (WFM, DSB, RAW) are not sent and stay active in FoxSDR."));
+        tick(v, "b.cat.pc", tr("Spectrum centre follows the rig (I/Q panadapter)"), wc("cat.link.panadapter_centre") == "1",
+             [put](bool on) { put(tr("Spectrum centre follows the rig (I/Q panadapter)"), "cat.link.panadapter_centre", on ? "1" : "0"); },
+             tr("Off unless you switch it on. For a rig whose analogue I/Q output feeds a sound card (for example a Xiegu G90): the spectrum centre then follows the rig's dial and the VFO stays centred, instead of moving inside the sound card's span. With any other source it changes nothing."));
     }
     if (mode != "off") {
         const std::string st = fact("cat.link.state");

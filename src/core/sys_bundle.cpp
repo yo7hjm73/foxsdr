@@ -145,7 +145,7 @@ bool localSourceKind(const std::string& kind) {
     static const std::set<std::string> kLocal = {"siggen", "soapy", "rtlsdr", "hackrf", "airspy", "airspyhf", "sdrplay", "mirisdr", "rx888", "aor", "hydrasdr", "soundcard", "fobos",
                                                        // the USB radios of the wire-b source table (engine/wire_b_sources.cpp, the rows whose `needsAddress` is false: they name a USB device or a vendor
                                                        // library, never a host). tests/test_wire_b_saved_kinds.cpp holds this list equal to that table in both directions.
-                                                       "icr8600", "funcube", "g39ddc", "g33ddc", "sdriq"};
+                                                       "icr8600", "funcube", "g39ddc", "g33ddc", "g315", "sdriq"};
     return kLocal.count(kind) != 0;
 }
 

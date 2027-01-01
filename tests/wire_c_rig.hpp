@@ -54,6 +54,13 @@ struct AppWindowTestAccess {
         e.installSource(std::move(src));
         e.followInputRate();
     }
+    // Pretend a sound card is running in I/Q mode (no card exists in a hermetic test): the state the
+    // FOXAPP_OP_SOUNDCARD_IQ_CENTRE handler reads, so the panadapter-centre path can be exercised end to end.
+    static void forceSoundCardIq(Engine& e) {
+        e.sourceKind_ = "soundcard";
+        e.soundCardLive_.format = cascade::source::SoundCardFormat::IqStereo;
+        e.soundCardOpenPending_ = false;
+    }
 };
 }  // namespace cascade::gui
 

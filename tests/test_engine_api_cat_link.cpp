@@ -12,6 +12,8 @@
 //   G  OmniRig drive (opt-in): baseline pushes nothing; a FoxSDR frequency/mode change is sent once (debounced, no feedback loop); WFM/DSB/RAW send no mode but still send frequency; outside 30 kHz..60 MHz nothing is sent;
 //      while the rig transmits nothing is attempted; a refused/rounded value is not retried; end to end, the mode opt-in sends through the real engine and the frequency domain guard holds
 //   F  a port that dies is reported with a sentence; a hostile rig (garbage, a 10 kB message with no terminator, error messages) is survived and counted; switching off stops the thread
+//   H  panadapter centre (opt-in, OmniRig): on a sound-card I/Q source the spectrum centre follows the rig's dial and the VFO offset resets to 0; switched off, or on any other source, the
+//      ordinary follow is untouched (the VFO offset is preserved)
 //
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include <atomic>
@@ -688,6 +690,69 @@ void testG(const fs::path& dir) {
 }
 
 
+// ------------------------------------------------------------------------------------------------------------------------------------ H
+void testH(const fs::path& dir) {
+    std::printf("H: panadapter centre (opt-in): the spectrum centre follows the rig's dial on a sound-card I/Q source\n");
+    // On a sound-card I/Q source: centre = dial, offset reset to 0, again when the rig moves.
+    {
+        g_omniAbsent = false;
+        g_omni.reset();
+        g_omni.f = 7100000;
+        g_omni.md = rig::PM_SSB_L;
+        Rig r(fresh(dir), seams);
+        CHECK(r.status(op(FOXAPI_OP_RUN, 1)) == FOXAPI_OK);
+        Access::forceSoundCardIq(r.eng);
+        CHECK(r.status(testing::cmd(FOXAPI_OP_SET_VFO_OFFSET, 5000.0)) == FOXAPI_OK);
+        r.pass(2);
+        CHECK(std::abs(r.local->state().vfoOffsetHz - 5000.0) < 1.0);
+        CHECK(r.status(setting("cat.link.panadapter_centre", "1")) == FOXAPI_OK);
+        CHECK(r.status(setting("cat.link.mode", "omnirig")) == FOXAPI_OK);
+        const bool locked = until(r, [&] {
+            const auto st = r.local->state();
+            return std::abs(st.centreHz - 7100000.0) < 1.0 && std::abs(st.vfoOffsetHz) < 1.0 && std::abs(st.tunedHz - 7100000.0) < 1.0;
+        });
+        if (!locked) { std::printf("      centre %.0f offset %.0f tuned %.0f\n", r.local->state().centreHz, r.local->state().vfoOffsetHz, r.local->state().tunedHz); }
+        CHECK(locked);
+        // the rig QSYs far outside the card's span: the centre follows the dial, the VFO stays centred
+        g_omni.f = 14200000;
+        g_omni.md = rig::PM_SSB_U;
+        CHECK(until(r, [&] {
+            const auto st = r.local->state();
+            return std::abs(st.centreHz - 14200000.0) < 1.0 && std::abs(st.vfoOffsetHz) < 1.0 && st.demodMode == FOXAPI_DEMOD_USB;
+        }));
+        // switched off: the ordinary follow returns, the VFO offset is preserved
+        CHECK(r.status(setting("cat.link.panadapter_centre", "0")) == FOXAPI_OK);
+        CHECK(r.status(testing::cmd(FOXAPI_OP_SET_VFO_OFFSET, 5000.0)) == FOXAPI_OK);
+        r.pass(2);
+        g_omni.f = 14300000;
+        CHECK(until(r, [&] {
+            const auto st = r.local->state();
+            return std::abs(st.tunedHz - 14300000.0) < 1.0 && std::abs(st.vfoOffsetHz - 5000.0) < 1.0 && std::abs(st.centreHz - 14295000.0) < 1.0;
+        }));
+        CHECK(r.status(setting("cat.link.mode", "off")) == FOXAPI_OK);
+    }
+    // On any other source the opt-in changes nothing: the ordinary follow, offset preserved.
+    {
+        g_omniAbsent = false;
+        g_omni.reset();
+        g_omni.f = 101100000;
+        g_omni.md = rig::PM_SSB_U;
+        Rig r(fresh(dir), seams);
+        CHECK(r.status(op(FOXAPI_OP_RUN, 1)) == FOXAPI_OK);
+        CHECK(r.status(testing::cmd(FOXAPI_OP_SET_VFO_OFFSET, 5000.0)) == FOXAPI_OK);
+        r.pass(2);
+        CHECK(r.status(setting("cat.link.panadapter_centre", "1")) == FOXAPI_OK);
+        CHECK(r.status(setting("cat.link.mode", "omnirig")) == FOXAPI_OK);
+        CHECK(until(r, [&] {
+            const auto st = r.local->state();
+            return std::abs(st.tunedHz - 101100000.0) < 1.0 && std::abs(st.vfoOffsetHz - 5000.0) < 1.0 && std::abs(st.centreHz - 101095000.0) < 1.0;
+        }));
+        CHECK_EQ(g_omni.count("putFreq"), std::size_t(0));   // the panadapter tick alone never writes to the rig
+        CHECK_EQ(g_omni.count("putMode"), std::size_t(0));
+        CHECK(r.status(setting("cat.link.mode", "off")) == FOXAPI_OK);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -696,7 +761,7 @@ int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const fs::path root = scratch("catlink");
     int n = 0;
-    for (auto fn : {testA, testB, testD, testE, testF, testG}) {
+    for (auto fn : {testA, testB, testD, testE, testF, testG, testH}) {
         const fs::path d = root / std::to_string(n++);
         std::error_code ec;
         fs::create_directories(d, ec);

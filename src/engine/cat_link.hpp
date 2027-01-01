@@ -5,7 +5,9 @@
 //   follow    a serial port to a rig (Kenwood text commands or Yaesu newcat, source/rig_cat.hpp): FoxSDR asks the rig for its frequency and mode and follows them
 //   emulate   a serial port that is one end of a virtual COM pair: FoxSDR answers like a rig to the logging program on the other end (frequency and mode only)
 //   omnirig   OmniRig (a free program the person installs): FoxSDR reads the rig OmniRig shows and follows it; with the person's explicit opt-in (driveFrequency/driveMode, both OFF by default) it also
-//             sends its own frequency and mode back through OmniRig, so tuning FoxSDR tunes the rig. Only those two values are ever sent, never anything that keys the transmitter.
+//             sends its own frequency and mode back through OmniRig, so tuning FoxSDR tunes the rig. Only those two values are ever sent, never anything that keys the transmitter. A third opt-in,
+//             panadapterCentre (OFF by default), is for a rig whose analogue I/Q output feeds a sound card (e.g. a Xiegu G90): the spectrum centre then follows the rig's dial and the VFO offset
+//             resets to 0, instead of the VFO moving inside the card's span; on any other source it changes nothing.
 //
 // WHAT FOXSDR CAN SEND TO A RIG, the whole list: "FA;" (read the frequency), "MD;" (Kenwood: read the mode) and "MD0;" (Yaesu: read the mode). Nothing else leaves over a serial port: every write to a rig goes through GatedStream, which
 // refuses any message not on that list (so a future bug cannot key a transmitter). To OmniRig, nothing is written unless the person switched driveFrequency/driveMode on; then the only writes are the client's
@@ -72,9 +74,10 @@ struct CatLinkConfig {
     bool followMode = true;
     bool driveFrequency = false;   // OmniRig only, opt-in: tuning FoxSDR also tunes the rig (frequency only, never transmit)
     bool driveMode = false;        // OmniRig only, opt-in: changing FoxSDR's mode also sets the rig's mode (modes the rig has not got are not sent)
+    bool panadapterCentre = false; // OmniRig only, opt-in: with a sound-card I/Q source (a rig's analogue I/Q output, e.g. a Xiegu G90), the spectrum centre follows the rig's dial and the VFO offset is reset to 0, instead of the VFO moving inside the card's span
     bool operator==(const CatLinkConfig& o) const {
         return mode == o.mode && port == o.port && dialect == o.dialect && baud == o.baud && stopBits == o.stopBits && rig == o.rig && followFrequency == o.followFrequency && followMode == o.followMode &&
-               driveFrequency == o.driveFrequency && driveMode == o.driveMode;
+               driveFrequency == o.driveFrequency && driveMode == o.driveMode && panadapterCentre == o.panadapterCentre;
     }
 };
 

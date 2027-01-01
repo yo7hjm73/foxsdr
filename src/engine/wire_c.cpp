@@ -65,6 +65,7 @@ constexpr Spec kSpecs[] = {
     {"cat.link.follow_mode", Kind::Bool, 0, 0, "1", ""},         // change FoxSDR's mode when the rig's mode changes
     {"cat.link.drive_frequency", Kind::Bool, 0, 0, "0", ""},     // OmniRig only, opt-in: tuning FoxSDR also tunes the rig (frequency only, never transmit)
     {"cat.link.drive_mode", Kind::Bool, 0, 0, "0", ""},          // OmniRig only, opt-in: changing FoxSDR's mode also sets the rig's mode
+    {"cat.link.panadapter_centre", Kind::Bool, 0, 0, "0", ""},   // OmniRig only, opt-in: with a sound-card I/Q source the spectrum centre follows the rig's dial (panadapter), VFO offset reset to 0
     // --- web (webmodels) ---
     {"web.cors_origins", Kind::Text, 0, 2000, "", ""},        // allowed origins, one per line (empty = no cross-origin page may read)
     {"web.metrics", Kind::Bool, 0, 0, "0", ""},               // the /metrics page for a signed-in browser (Prometheus text format); off = as if it did not exist

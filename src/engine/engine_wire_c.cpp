@@ -928,8 +928,10 @@ void Engine::pumpWireC() {
         cfg.followMode = s.settings().getBool("cat.link.follow_mode");
         cfg.driveFrequency = s.settings().getBool("cat.link.drive_frequency");
         cfg.driveMode = s.settings().getBool("cat.link.drive_mode");
+        cfg.panadapterCentre = s.settings().getBool("cat.link.panadapter_centre");
         const std::string sig = cfg.mode + "|" + cfg.port + "|" + cfg.dialect + "|" + std::to_string(cfg.baud) + "|" + std::to_string(cfg.stopBits) + "|" + std::to_string(cfg.rig) + "|" +
-                                (cfg.followFrequency ? "1" : "0") + "|" + (cfg.followMode ? "1" : "0") + "|" + (cfg.driveFrequency ? "1" : "0") + "|" + (cfg.driveMode ? "1" : "0");
+                                (cfg.followFrequency ? "1" : "0") + "|" + (cfg.followMode ? "1" : "0") + "|" + (cfg.driveFrequency ? "1" : "0") + "|" + (cfg.driveMode ? "1" : "0") + "|" +
+                                (cfg.panadapterCentre ? "1" : "0");
         if (sig != s.catLinkApplied) {
             s.catLinkApplied = sig;
             wc::CatLinkSeams seams = s.catLinkSeams;

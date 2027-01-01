@@ -120,6 +120,39 @@ struct Bridge {
         while (t->poll_results(s, r, 8) == 8) {}
         return n > 0 && sr.status == FOXAPI_OK;
     }
+    // Submit and wait (briefly, on the link's own thread) for THIS command's result status; FOXAPI_BUSY when the engine did not answer in time.
+    std::int32_t submitChecked(const FoxCommand& cmd) const {
+        FoxCommand c = cmd;
+        c.structSize = sizeof(FoxCommand);
+        FoxSubmitResult sr{};
+        sr.structSize = sizeof(sr);
+        const std::int32_t n = t->submit(s, &c, 1, &sr);
+        if (n <= 0 || sr.status != FOXAPI_OK) { return sr.status; }
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
+        for (;;) {
+            FoxCommandResult r[8];
+            for (FoxCommandResult& x : r) { x.structSize = sizeof(x); }
+            const std::int32_t got = t->poll_results(s, r, 8);
+            for (std::int32_t i = 0; i < got; ++i) {
+                if (r[i].ticket == sr.ticket) { return r[i].status; }
+            }
+            if (std::chrono::steady_clock::now() >= end) { return FOXAPI_BUSY; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    }
+    enum class Panadapter { Applied, NotSoundCard, Refused };
+    // PANADAPTER CENTRE (opt-in): the spectrum centre becomes the rig's dial and the VFO offset resets to 0, for a rig whose analogue I/Q output feeds a sound card
+    // (e.g. a Xiegu G90). The engine itself says whether that source is running: FOXAPP_OP_SOUNDCARD_IQ_CENTRE is refused FOXAPI_NO_CHANGE when no I/Q sound card is
+    // running, and then NOTHING has changed and the caller falls back to the ordinary follow. Only after the centre landed is the offset reset, so a non-sound-card
+    // source is never touched; both are awaited here, before the drive step reads FoxSDR's frequency, so no half-moved state is ever sent back to the rig.
+    Panadapter setPanadapterCentre(double hz) const {
+        if (!std::isfinite(hz) || hz <= 0.0 || held()) { return Panadapter::Refused; }
+        const std::int32_t st = submitChecked(cascade::core::cmd::makeNum(FOXAPP_OP_SOUNDCARD_IQ_CENTRE, hz));
+        if (st == FOXAPI_NO_CHANGE) { return Panadapter::NotSoundCard; }
+        if (st != FOXAPI_OK) { return Panadapter::Refused; }
+        (void)submitChecked(cascade::core::cmd::makeNum(FOXAPI_OP_SET_VFO_OFFSET, 0.0));
+        return Panadapter::Applied;
+    }
     // The centre moves so the heard frequency (centre plus the VFO's offset) becomes `hz`; the engine refuses a frequency the receiver cannot tune.
     bool setHeardFrequency(double hz) const {
         if (!std::isfinite(hz) || hz <= 0.0 || held()) { return false; }
@@ -146,6 +179,7 @@ struct Bridge {
 struct Follower {
     Bridge& b;
     CatLink::Run* run = nullptr;
+    bool panadapterCentre = false;   // OmniRig opt-in: centre follows the dial on a sound-card I/Q source (see Bridge::setPanadapterCentre)
     bool haveHz = false, haveMode = false;
     double lastHz = 0.0;
     std::string lastMode;
@@ -158,7 +192,14 @@ void Follower::apply(bool freqKnown, double hz, const std::string& foxMode) {
     if (freqKnown && run->cfg.followFrequency && (!haveHz || std::fabs(hz - lastHz) >= 1.0)) {
         haveHz = true;
         lastHz = hz;
-        const bool ok = b.setHeardFrequency(hz);
+        bool ok = false;
+        if (panadapterCentre) {
+            const Bridge::Panadapter p = b.setPanadapterCentre(hz);
+            // Not a sound-card I/Q source: the ordinary follow, exactly as with the opt-in off.
+            ok = p == Bridge::Panadapter::Applied || (p == Bridge::Panadapter::NotSoundCard && b.setHeardFrequency(hz));
+        } else {
+            ok = b.setHeardFrequency(hz);
+        }
         std::lock_guard<std::mutex> lk(run->m);
         if (ok) { ++run->st.applied; } else { ++run->st.refused; }
     }
@@ -305,6 +346,7 @@ void runOmniRig(CatLink::Run& run, Bridge& bridge, rig::OmniRigRigPort& rawPort)
     GatedOmniPort port(rawPort, run.cfg.driveFrequency, run.cfg.driveMode);
     rig::OmniRigClient client(&port);
     Follower fol{bridge, &run};
+    fol.panadapterCentre = run.cfg.panadapterCentre;
     OmniDrive drive;
     drive.driveFrequency = run.cfg.driveFrequency;
     drive.driveMode = run.cfg.driveMode;

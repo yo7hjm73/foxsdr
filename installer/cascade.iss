@@ -232,6 +232,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Core payload — the runtime binaries the build produces.
 Source: "{#BuildDir}\cascade.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\SoapySDR.dll"; DestDir: "{app}"; Flags: ignoreversion
+; The WiNRADiO G315 helper (32-bit; WRG315API.DLL is 32-bit and FoxSDR is 64-bit). The Windows workflow builds it and stages it in
+; BuildDir; skipifsourcedoesntexist keeps a local installer build without the helper step from failing (the G315 source then says the
+; helper is not installed, and every other source works as before).
+Source: "{#BuildDir}\g315_helper32.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 ; The software OpenGL renderer, in a folder of its own: beside cascade.exe its
 ; opengl32.dll would replace the graphics driver for every start. FoxSDR loads it
 ; only when the driver cannot be used (src/gui/software_gl.hpp). Both files are

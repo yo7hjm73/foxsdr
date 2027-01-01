@@ -207,6 +207,29 @@ void AppWindow::drawSoundCardControls() {
         ImGui::EndCombo();
     }
 
+    // THE XIEGU G90 (I/Q) PRESET: the rig's analogue I/Q output into a stereo line-in. One click sets the form the
+    // guides for that rig agree on - I/Q (stereo), Swap I/Q, 48000 Hz - and the I/Q correction (DC removal and
+    // balance; the swap bit is the form's own, above). It does not choose the card (the Device combo above does,
+    // the line-in the I/Q cable is plugged into) and does not open it: Open below does, once the Centre holds the
+    // rig's dial. The CAT side (OmniRig, spectrum centre follows the rig) is the CAT page's panadapter tick.
+    if (ImGui::Button(trId("Xiegu G90 (I/Q) preset##soundcard_g90"))) {
+        SoundCardSettings s;
+        s.format = SoundCardFormat::IqStereo;
+        uiSubmit(oneField(s, FOXAPP_SOUND_CARD_FIELD_FORMAT));
+        s = SoundCardSettings{};
+        s.swapIq = true;
+        uiSubmit(oneField(s, FOXAPP_SOUND_CARD_FIELD_SWAP_IQ));
+        s = SoundCardSettings{};
+        s.cardRateHz = 48000.0;
+        uiSubmit(oneField(s, FOXAPP_SOUND_CARD_FIELD_RATE));
+        uiSubmit(cascade::core::cmd::makeInt(FOXAPI_OP_SET_IQ_CORRECT, 3));   // 1 DC removal + 2 balance
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", tr("For a Xiegu G90 whose I/Q output is plugged into a stereo line-in: sets I/Q (stereo), "
+                                   "Swap I/Q and 48000 Hz, and switches on the I/Q correction. Choose the line-in above, "
+                                   "set Centre to the rig's dial, then Open."));
+    }
+
     const bool canOpen = !form.device.empty() || at >= 0;
     ImGui::BeginDisabled(!canOpen);
     if (ImGui::Button(trId("Open##soundcard_open"))) {
