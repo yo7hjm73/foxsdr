@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -118,6 +119,10 @@ struct G315Source::Impl {
     int index = 0;
     bool swap = false;
     int invertArg = -1;  // -1 follow the receiver
+    int offsetArg = INT32_MIN;  // unset = automatic, from GetIF2Frequency
+    int mono = 0;               // 1 = I channel only as real, 2 = Q only
+    int rateArg = 0;            // 0 = rate reported by the callback
+    double ncoPhase = 0.0;
     int timeoutMs = 10000;
     int silenceMs = 5000;
     // process and pipe (two pipes, one per direction, as in the ExtIO client)
@@ -200,6 +205,7 @@ struct G315Source::Impl {
                 cv.notify_all();
                 return;
             }
+            if (rateArg > 0) { rate = static_cast<std::uint32_t>(rateArg); }
             rateHz = rate;
             st.sampleRateHz = rate;
             const auto now = Clock::now();
@@ -218,9 +224,25 @@ struct G315Source::Impl {
             }
             if (failed() || !started) { return; }  // before start(): the rate is learned, the samples are not kept
             const bool inv = invertNow();
+            // The IF stream is centred on IF2 (~12 kHz), not on the tuned frequency:
+            // demodulating it as baseband centred on 0 put the station at +12 kHz from
+            // the VFO, visible in the waterfall but unintelligible (real G315e,
+            // 2027-01-02). Shift it down by IF2; offset/mono/rate args override for tests.
+            const double shiftHz = offsetArg != INT32_MIN ? offsetArg : if2Hz;
+            const double step = rate != 0 ? -2.0 * 3.141592653589793 * shiftHz / rate : 0.0;
             for (std::uint32_t i = 0; i < pairs; ++i) {
                 if (count == ring.size()) { st.pairsDropped += pairs - i; break; }
-                ring[(head + count) % ring.size()] = g::convertPair(iq + static_cast<std::size_t>(i) * 4, swap, inv);
+                std::complex<float> z = g::convertPair(iq + static_cast<std::size_t>(i) * 4, swap, false);
+                if (mono == 1) { z = {z.real(), 0.0f}; }
+                if (mono == 2) { z = {z.imag(), 0.0f}; }
+                if (shiftHz != 0.0) {
+                    z *= std::polar(1.0f, static_cast<float>(ncoPhase));
+                    ncoPhase += step;
+                    if (ncoPhase > 3.141592653589793) { ncoPhase -= 2.0 * 3.141592653589793; }
+                    if (ncoPhase < -3.141592653589793) { ncoPhase += 2.0 * 3.141592653589793; }
+                }
+                if (inv) { z = std::conj(z); }
+                ring[(head + count) % ring.size()] = z;
                 ++count;
             }
         } else if (type == g::Msg::Status) {
@@ -314,6 +336,9 @@ bool G315Source::open(const std::string& args) {
     I.index = std::clamp(argInt(args, "index", 0), 0, 255);
     I.swap = argInt(args, "swap", 0) != 0;
     I.invertArg = argInt(args, "invert", -1);
+    I.offsetArg = argInt(args, "offset", INT32_MIN);
+    I.mono = argInt(args, "mono", 0);
+    I.rateArg = argInt(args, "rate", 0);
     I.timeoutMs = std::clamp(argInt(args, "timeout", 10000), 500, 60000);
     I.silenceMs = std::clamp(argInt(args, "silence", 5000), 500, 60000);
     const std::string libArg = argValue(args, "lib");

@@ -97,7 +97,9 @@ struct Api {
     SetBoolFn setPower = nullptr;     // optional: switch the receiver power on explicitly
     SetBoolFn setFmw = nullptr;       // optional: select the narrow-band IF input, not the FMW module
     SetIntFn setRefClock = nullptr;   // optional: 0 = internal reference
-    SetBoolFn setNotchFilter = nullptr, setNoiseBlanker = nullptr;  // optional: keep both off
+    using SetNotchFn = BOOL(__stdcall*)(int, BOOL, int, unsigned int);
+    SetNotchFn setNotchFilter = nullptr;  // optional: keep off (SDK takes freq/BW too)
+    SetBoolFn setNoiseBlanker = nullptr;  // optional: keep off
 
     template <class T>
     bool take(T& slot, const char* name) {
@@ -249,7 +251,7 @@ void setTransparent() {
     // until that program has run once (observed on a real G315e, 2027-01-01).
     if (g_api.setFmw != nullptr) { g_api.setFmw(g_radio, FALSE); }
     if (g_api.setRefClock != nullptr) { g_api.setRefClock(g_radio, 0); }  // internal reference
-    if (g_api.setNotchFilter != nullptr) { g_api.setNotchFilter(g_radio, FALSE); }
+    if (g_api.setNotchFilter != nullptr) { g_api.setNotchFilter(g_radio, FALSE, 0, 0); }
     if (g_api.setNoiseBlanker != nullptr) { g_api.setNoiseBlanker(g_radio, FALSE); }
     // Widest IF, a symmetric mode, nothing of the receiver's own processing in the way: FoxSDR demodulates from the IF stream.
     g_api.setMode(g_radio, 13);  // DSB
@@ -261,7 +263,7 @@ void setTransparent() {
     // (volume 0, soft AGC off with no fixed audio gain, hardware AGC off) left the stream at noise level with
     // no carrier on a real G315e (2027-01-01). Keep the chain alive instead.
     g_api.setAgc(g_radio, 2);  // hardware AGC medium
-    SoftAgcData agc{static_cast<int>(sizeof(SoftAgcData)), -15, 1, 1};  // reference -15: soft AGC active (the SDK value for carrier-less modes)
+    SoftAgcData agc{static_cast<int>(sizeof(SoftAgcData)), -15, 10, 250};  // attack/decay ms: 1/1 pumped on voice  // reference -15: soft AGC active (the SDK value for carrier-less modes)
     g_api.setSoftAgc(g_radio, &agc);
     if (g_api.setAudioGain != nullptr) { g_api.setAudioGain(g_radio, 100); }
     g_api.setVolume(g_radio, 20);  // not 0: the IF stream may sit after the volume gain
