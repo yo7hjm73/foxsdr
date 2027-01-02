@@ -94,6 +94,8 @@ struct Api {
     // optional, for the signal-strength status
     GetIntFn getSignalStrengthDbm = nullptr;
     SetIntFn setAudioGain = nullptr;  // optional: fixed audio gain, used while the soft AGC is off
+    SetBoolFn setPower = nullptr;     // optional: switch the receiver power on explicitly
+    SetBoolFn setFmw = nullptr;       // optional: select the narrow-band IF input, not the FMW module
 
     template <class T>
     bool take(T& slot, const char* name) {
@@ -132,6 +134,8 @@ struct Api {
         }
         (void)take(getSignalStrengthDbm, "GetSignalStrengthdBm");  // optional
         (void)take(setAudioGain, "SetAudioGain");  // optional
+        (void)take(setPower, "SetPower");          // optional
+        (void)take(setFmw, "SetFMW");              // optional
         return 0;
     }
 };
@@ -235,6 +239,10 @@ std::string calibrationPath() {
 }
 
 void setTransparent() {
+    // Narrow-band IF input, not the optional FMW module output: the original WiNRADiO program
+    // selects this on start, and a receiver left on the FMW input gives no useful IF stream
+    // until that program has run once (observed on a real G315e, 2027-01-01).
+    if (g_api.setFmw != nullptr) { g_api.setFmw(g_radio, FALSE); }
     // Widest IF, a symmetric mode, nothing of the receiver's own processing in the way: FoxSDR demodulates from the IF stream.
     g_api.setMode(g_radio, 13);  // DSB
     g_api.setIfBandwidth(g_radio, g::kIfBandwidthHz);
@@ -291,6 +299,10 @@ g::OpenReply doOpen(std::uint32_t index) {
         r.detail = "no WiNRADiO G315 receiver answered (is it plugged in, and is the WiNRADiO program closed? only one program can hold it)";
         return r;
     }
+    // Power the receiver on explicitly, as the original program does: without this the IF
+    // stream can run at noise level until that program has initialised the device once
+    // (observed on a real G315e, 2027-01-01). Optional entry point, ignored if absent.
+    if (g_api.setPower != nullptr) { g_api.setPower(g_radio, TRUE); }
     const std::string cal = calibrationPath();
     if (!g_api.initializeDemodulator(g_radio, cal.empty() ? nullptr : cal.c_str())) {
         g_api.closeRadioDevice(g_radio);
